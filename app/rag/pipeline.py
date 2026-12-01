@@ -6,6 +6,7 @@ import time
 import unicodedata
 from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
+from app.rag.record_references import record_references
 from app.llm.client import ollama_client
 from app.vector_store.chroma_store import chroma_store
 class RAGPipeline:
@@ -244,8 +245,9 @@ class RAGPipeline:
         return "[" + ", ".join(parts) + "]"
     @staticmethod
     def _display_record_citation(document):
-        """Short user-facing reference for a fatwa record: source name
-        and title only (no record ID, link or madhhab)."""
+        """Short user-facing reference for a fatwa record: the source
+        name and the record's book references (no title, record ID,
+        link or madhhab)."""
         metadata = document.get("metadata") or {}
         def clean(value):
             return " ".join(
@@ -255,8 +257,17 @@ class RAGPipeline:
             r"\s*[-\u2013\u2014]\s*batch\s*\d+\s*$", "",
             clean(metadata.get("source_name")), flags=re.I,
         ) or "Unknown source"
-        title = clean(metadata.get("title"))
-        return f"[{name}: {title}]" if title else f"[{name}]"
+        try:
+            books = record_references.get(
+                metadata.get("source_id"), metadata.get("record_id")
+            )
+        except Exception as error:
+            print(f"[REFERENCES] Lookup failed: {error}", flush=True)
+            books = []
+        books = [clean(book) for book in books if clean(book)]
+        if books:
+            return f"[{name} \u2014 " + "; ".join(books) + "]"
+        return f"[{name}]"
     @staticmethod
     def _is_hadith_request(question):
         return bool(

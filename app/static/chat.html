@@ -453,11 +453,11 @@ async function openConversation(id) {
 // ---------- References ----------
 
 // The answer ends with reference lines such as
-// "[Sahih al-Bukhari, Volume 8, Book 73, Hadith 137]" or
-// "[SeekersGuidance: How Can I Control My Anger?]".
+// "[Sahih al-Bukhari, Volume 8, Book 73, Hadith 137]",
+// "[SeekersGuidance — Book one; Book two]" or "[SeekersGuidance]".
 const HADITH_REF = /^\[(.+?), Volume (\d+), Book (\d+), Hadith (\d+)(?:,[^\]]*)?\]$/;
-const RECORD_REF = /^\[([^:\]]+): (.+)\]$/;
-const NAMED_REF = /^\[([^\],:]+)\]$/;
+const RECORD_REF = /^\[([^\]\u2014]+?) \u2014 (.+)\]$/;
+const NAMED_REF = /^\[([^\],:\u2014]+)\]$/;
 
 function parseReference(line) {
   let m = line.match(HADITH_REF);
@@ -471,7 +471,8 @@ function parseReference(line) {
   }
   m = line.match(RECORD_REF) || line.match(NAMED_REF);
   if (m) {
-    return { kind: "record", source: m[1], title: m[2] || "", label: `🔗 ${m[1]}` };
+    const books = (m[2] || "").split("; ").map((b) => b.trim()).filter(Boolean);
+    return { kind: "record", source: m[1].trim(), books, label: `🔗 ${m[1].trim()}` };
   }
   return null;
 }
@@ -492,30 +493,20 @@ function closeReference() {
   $("refOverlay").hidden = true;
 }
 
-async function openReference(ref) {
+function openReference(ref) {
   $("refTitle").textContent = ref.source;
   $("refSub").textContent = "";
   $("refBody").textContent = "";
+
+  if (ref.kind === "hadith") {
+    $("refBody").textContent =
+      `${ref.source}, Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`;
+  } else if (ref.books.length) {
+    $("refSub").textContent = "References";
+    $("refBody").textContent = ref.books.map((b) => `• ${b}`).join("\n");
+  }
+
   $("refOverlay").hidden = false;
-
-  if (ref.kind === "record") {
-    $("refBody").textContent = ref.title || "";
-    return;
-  }
-
-  $("refSub").textContent =
-    `Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`;
-  $("refBody").textContent = "Loading...";
-  try {
-    const q = new URLSearchParams({
-      volume: ref.volume, book: ref.book, number: ref.number,
-    });
-    const h = await api(`/references/hadith?${q}`);
-    if (h.narrator) $("refSub").textContent += ` · Narrated by ${h.narrator}`;
-    $("refBody").textContent = h.text;
-  } catch (err) {
-    $("refBody").textContent = "Could not load this hadith.";
-  }
 }
 
 // ---------- Messages ----------
@@ -540,7 +531,6 @@ function addMessage(role, content, messageId, createdAt, extraMeta) {
         link.type = "button";
         link.className = "ref-link";
         link.textContent = ref.label;
-        link.title = ref.kind === "record" ? `${ref.source}: ${ref.title}` : ref.source;
         link.onclick = () => openReference(ref);
         row.append(link);
       }

@@ -1,0 +1,125 @@
+"""Book references of fatwa Q&A records (e.g. SeekersGuidance).
+
+The "references" field of each record was not stored in ChromaDB at
+ingestion. It is read here, read-only, from the registered JSON source
+files, so no re-ingestion is needed. Retrieval and answers are unchanged;
+only the user-facing citation line uses it.
+"""
+import json
+import threading
+import time
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+def _clean(value) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split()).strip()
+
+
+class RecordReferences:
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._loaded = False
+        self._references = {}
+
+    @staticmethod
+    def _references_of(record) -> list[str]:
+        value = record.get("references")
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list):
+            return []
+        result = []
+        for item in value:
+            text = _clean(item)
+            if text and text not in result:
+                result.append(text)
+        return result
+
+    @staticmethod
+    def _json_sources():
+        from app.db.session import SessionLocal
+        from app.models.source import Source
+
+        db = SessionLocal()
+        try:
+            return [
+                (source.id, source.file_path)
+                for source in db.query(Source).all()
+                if str(source.file_path or "").lower().endswith(".json")
+            ]
+        finally:
+            db.close()
+
+    def load(self) -> None:
+        start = time.perf_counter()
+        references = {}
+        files = 0
+
+        try:
+            sources = self._json_sources()
+        except Exception as error:
+            print(
+                f"[REFERENCES] Could not read sources: {error}",
+                flush=True,
+            )
+            sources = []
+
+        for source_id, file_path in sources:
+            path = Path(file_path)
+            if not path.is_absolute():
+                path = BASE_DIR / path
+            try:
+                with path.open("r", encoding="utf-8-sig") as file:
+                    data = json.load(file)
+            except Exception as error:
+                print(
+                    f"[REFERENCES] Skipped source {source_id}: {error}",
+                    flush=True,
+                )
+                continue
+
+            if isinstance(data, dict):
+                data = data.get("records")
+            if not isinstance(data, list):
+                continue
+
+            files += 1
+            for record in data:
+                if not isinstance(record, dict):
+                    continue
+                record_id = _clean(record.get("id"))
+                record_references = self._references_of(record)
+                if record_id and record_references:
+                    references[(str(source_id), record_id)] = (
+                        record_references
+                    )
+
+        with self._lock:
+            self._references = references
+            self._loaded = True
+
+        print(
+            f"[REFERENCES] Loaded references for {len(references)} "
+            f"records from {files} JSON sources in "
+            f"{time.perf_counter() - start:.2f}s",
+            flush=True,
+        )
+
+    def get(self, source_id, record_id) -> list[str]:
+        if not self._loaded:
+            self.load()
+        return list(
+            self._references.get(
+                (str(source_id), _clean(str(record_id or ""))),
+                [],
+            )
+        )
+
+
+record_references = RecordReferences()

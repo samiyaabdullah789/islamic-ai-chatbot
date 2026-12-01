@@ -38,7 +38,14 @@ async def _warm_up() -> None:
     except Exception as error:
         print(f"[WARMUP] BM25 index failed: {error}", flush=True)
 
-    # 3. Ollama: load the embedding model and the chat model into memory.
+    # 3. Book references of fatwa records, read from the JSON sources.
+    try:
+        from app.rag.record_references import record_references
+        await asyncio.to_thread(record_references.load)
+    except Exception as error:
+        print(f"[WARMUP] Record references failed: {error}", flush=True)
+
+    # 4. Ollama: load the embedding model and the chat model into memory.
     try:
         await embedding_service.embed(["warm up"])
     except Exception as error:
