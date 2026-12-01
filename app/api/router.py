@@ -7,6 +7,7 @@ from app.api.routes import (
     conversations,
     sources,
     saved_answers,
+    references,
 )
 
 api_router = APIRouter()
@@ -33,4 +34,8 @@ api_router.include_router(
 api_router.include_router(
     saved_answers.router,
     tags=["Saved Answers"],
+)
+
+api_router.include_router(
+    references.router,
 )

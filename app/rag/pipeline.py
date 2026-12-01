@@ -243,6 +243,21 @@ class RAGPipeline:
             )
         return "[" + ", ".join(parts) + "]"
     @staticmethod
+    def _display_record_citation(document):
+        """Short user-facing reference for a fatwa record: source name
+        and title only (no record ID, link or madhhab)."""
+        metadata = document.get("metadata") or {}
+        def clean(value):
+            return " ".join(
+                str(value or "").replace("[", "(").replace("]", ")").split()
+            )
+        name = re.sub(
+            r"\s*[-\u2013\u2014]\s*batch\s*\d+\s*$", "",
+            clean(metadata.get("source_name")), flags=re.I,
+        ) or "Unknown source"
+        title = clean(metadata.get("title"))
+        return f"[{name}: {title}]" if title else f"[{name}]"
+    @staticmethod
     def _is_hadith_request(question):
         return bool(
             re.search(
@@ -2022,11 +2037,29 @@ class RAGPipeline:
                 continue
             quote = str(claim.get("quote", ""))
             # Numbered source list members are protected from semantic merging.
-            if not re.match(r"^\s*\d{1,2}[.)]\s+", quote) and any(
-                not re.match(r"^\s*\d{1,2}[.)]\s+", str(previous.get("quote", "")))
-                and cls._semantic_duplicate(text, previous.get("text", ""))
-                for previous in result
-            ):
+            duplicate_index = None
+            if not re.match(r"^\s*\d{1,2}[.)]\s+", quote):
+                duplicate_index = next(
+                    (
+                        index for index, previous in enumerate(result)
+                        if not re.match(r"^\s*\d{1,2}[.)]\s+", str(previous.get("quote", "")))
+                        and cls._semantic_duplicate(text, previous.get("text", ""))
+                    ),
+                    None,
+                )
+            if duplicate_index is not None:
+                # Prefer the hadith over a fatwa record quoting the same
+                # hadith: fatwa sources carry no visible Bukhari citation.
+                if (
+                    cls._is_record_passage(result[duplicate_index])
+                    and not cls._is_record_passage(claim)
+                ):
+                    print(
+                        "[RAG QUALITY] Kept hadith claim over duplicate "
+                        "fatwa claim",
+                        flush=True,
+                    )
+                    result[duplicate_index] = claim
                 continue
             result.append(claim)
         return result
@@ -3933,8 +3966,18 @@ class RAGPipeline:
                 if not self._is_record_passage(claim)
             )
         )
-        # Fatwa Q&A sources (SeekersGuidance etc.) are not shown to the user
-        # (product decision); they stay in the server log for review.
+        # Fatwa Q&A sources (SeekersGuidance etc.) are shown only as a short
+        # reference (source name and title); the full citation with record
+        # ID and link stays in the server log for review.
+        citations += [
+            citation
+            for citation in dict.fromkeys(
+                self._display_record_citation(claim["document"])
+                for claim in kept_claims
+                if self._is_record_passage(claim)
+            )
+            if citation not in citations
+        ]
         hidden_sources = list(
             dict.fromkeys(
                 self._build_citation(claim["document"])
@@ -3943,7 +3986,7 @@ class RAGPipeline:
             )
         )
         for source in hidden_sources:
-            print(f"[RAG SOURCE] Not shown to user: {source}", flush=True)
+            print(f"[RAG SOURCE] Full reference: {source}", flush=True)
         print(
             "[RAG] Verified evidence indexes: "
             f"{sorted({c['source_index'] for c in kept_claims})}",

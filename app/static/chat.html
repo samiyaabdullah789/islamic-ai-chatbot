@@ -170,6 +170,37 @@
   }
   .msg .meta button { padding: 1px 8px; font-size: 12px; }
   .thinking .bubble { color: var(--muted); font-style: italic; }
+  .refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ref-link {
+    padding: 2px 10px;
+    font-size: 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .ref-link:hover { border-color: var(--accent); }
+  .ref-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50;
+  }
+  .ref-overlay[hidden] { display: none; }
+  .ref-popup {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    width: min(520px, 90vw);
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .ref-popup h3 { margin: 0 0 6px; font-size: 15px; }
+  .ref-popup .ref-sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .ref-popup .ref-body { white-space: pre-wrap; line-height: 1.5; }
+  .ref-popup .ref-close { margin-top: 12px; float: right; }
   .error-bar {
     margin: 0 20px 10px;
     padding: 10px 14px;
@@ -240,6 +271,15 @@
     <button class="primary" id="send" disabled>Send</button>
   </form>
 </main>
+
+<div class="ref-overlay" id="refOverlay" hidden>
+  <div class="ref-popup" role="dialog" aria-modal="true">
+    <h3 id="refTitle"></h3>
+    <div class="ref-sub" id="refSub"></div>
+    <div class="ref-body" id="refBody"></div>
+    <button class="ref-close" id="refClose">Close</button>
+  </div>
+</div>
 
 <script>
 const API = "/api/v1";
@@ -410,6 +450,74 @@ async function openConversation(id) {
   }
 }
 
+// ---------- References ----------
+
+// The answer ends with reference lines such as
+// "[Sahih al-Bukhari, Volume 8, Book 73, Hadith 137]" or
+// "[SeekersGuidance: How Can I Control My Anger?]".
+const HADITH_REF = /^\[(.+?), Volume (\d+), Book (\d+), Hadith (\d+)(?:,[^\]]*)?\]$/;
+const RECORD_REF = /^\[([^:\]]+): (.+)\]$/;
+const NAMED_REF = /^\[([^\],:]+)\]$/;
+
+function parseReference(line) {
+  let m = line.match(HADITH_REF);
+  if (m) {
+    return {
+      kind: "hadith",
+      source: m[1],
+      volume: m[2], book: m[3], number: m[4],
+      label: `📖 ${m[1].replace(/^Sahih al-/i, "")} ${m[2]}:${m[3]}:${m[4]}`,
+    };
+  }
+  m = line.match(RECORD_REF) || line.match(NAMED_REF);
+  if (m) {
+    return { kind: "record", source: m[1], title: m[2] || "", label: `🔗 ${m[1]}` };
+  }
+  return null;
+}
+
+function splitReferences(content) {
+  const lines = String(content || "").replace(/\s+$/, "").split("\n");
+  const refs = [];
+  while (lines.length) {
+    const ref = parseReference(lines[lines.length - 1].trim());
+    if (!ref) break;
+    refs.unshift(ref);
+    lines.pop();
+  }
+  return { body: lines.join("\n").replace(/\s+$/, ""), refs };
+}
+
+function closeReference() {
+  $("refOverlay").hidden = true;
+}
+
+async function openReference(ref) {
+  $("refTitle").textContent = ref.source;
+  $("refSub").textContent = "";
+  $("refBody").textContent = "";
+  $("refOverlay").hidden = false;
+
+  if (ref.kind === "record") {
+    $("refBody").textContent = ref.title || "";
+    return;
+  }
+
+  $("refSub").textContent =
+    `Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`;
+  $("refBody").textContent = "Loading...";
+  try {
+    const q = new URLSearchParams({
+      volume: ref.volume, book: ref.book, number: ref.number,
+    });
+    const h = await api(`/references/hadith?${q}`);
+    if (h.narrator) $("refSub").textContent += ` · Narrated by ${h.narrator}`;
+    $("refBody").textContent = h.text;
+  } catch (err) {
+    $("refBody").textContent = "Could not load this hadith.";
+  }
+}
+
 // ---------- Messages ----------
 
 function addMessage(role, content, messageId, createdAt, extraMeta) {
@@ -421,7 +529,26 @@ function addMessage(role, content, messageId, createdAt, extraMeta) {
 
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = content;
+  if (role === "assistant") {
+    const { body, refs } = splitReferences(content);
+    bubble.textContent = body;
+    if (refs.length) {
+      const row = document.createElement("div");
+      row.className = "refs";
+      for (const ref of refs) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "ref-link";
+        link.textContent = ref.label;
+        link.title = ref.kind === "record" ? `${ref.source}: ${ref.title}` : ref.source;
+        link.onclick = () => openReference(ref);
+        row.append(link);
+      }
+      bubble.append(row);
+    }
+  } else {
+    bubble.textContent = content;
+  }
 
   const meta = document.createElement("div");
   meta.className = "meta";
@@ -598,6 +725,10 @@ async function loadSaved() {
 }
 
 // ---------- Health ----------
+
+$("refClose").onclick = closeReference;
+$("refOverlay").onclick = (e) => { if (e.target.id === "refOverlay") closeReference(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeReference(); });
 
 async function checkHealth() {
   try {
