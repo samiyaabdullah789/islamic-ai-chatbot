@@ -319,10 +319,33 @@ class RAGPipeline:
             "his",
             "her",
         }
-        return (
+        if (
             len(words) <= 5
             and any(
                 word in references
+                for word in words
+            )
+        ):
+            return True
+        # Longer follow-ups that point back at the previous topic with
+        # "it/this/them", e.g. "Can I make it up if I miss it?" after a
+        # Witr question. "that" and he/she/his/her are left out: they are
+        # common inside self-contained questions ("Can a woman pray if
+        # she ...", "the person that ..."). The rewrite step still keeps a
+        # standalone question unchanged.
+        object_references = {
+            "it",
+            "its",
+            "this",
+            "these",
+            "those",
+            "they",
+            "them",
+        }
+        return (
+            len(words) <= 12
+            and any(
+                word in object_references
                 for word in words
             )
         )
