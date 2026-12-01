@@ -7,7 +7,7 @@ import unicodedata
 from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
 from app.rag.record_references import record_references
-from app.llm.client import ollama_client
+from app.llm.client import OllamaRequestError, ollama_client
 from app.vector_store.chroma_store import chroma_store
 class RAGPipeline:
     MAX_PASSAGES = 5
@@ -1658,6 +1658,14 @@ class RAGPipeline:
                         f"{str(raw)[:2500]}", flush=True,
                     )
                 result = self._parse_json(raw)
+            except OllamaRequestError as error:
+                # An Ollama failure on one prompt counts as a failed
+                # attempt; the second attempt uses a different prompt.
+                print(
+                    f"[RAG AUDIT] Attempt {attempt} Ollama failed: {error}",
+                    flush=True,
+                )
+                continue
             except (ValueError, TypeError, KeyError) as error:
                 print(
                     f"[RAG AUDIT] Attempt {attempt} invalid JSON: {error}",

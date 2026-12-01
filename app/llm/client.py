@@ -67,7 +67,15 @@ class OllamaClient:
             raise OllamaRequestError(f"Ollama connection failed during {task}") from error
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
-            print(f"[OLLAMA ERROR] HTTP {status} during {task}", flush=True)
+            try:
+                detail = " ".join(error.response.text.split())[:500]
+            except Exception:
+                detail = ""
+            print(
+                f"[OLLAMA ERROR] HTTP {status} during {task}"
+                + (f": {detail}" if detail else ""),
+                flush=True,
+            )
             raise OllamaRequestError(
                 f"Ollama HTTP {status} during {task}"
             ) from error

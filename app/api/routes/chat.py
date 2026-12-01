@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 # from app.api.dependencies import get_current_user_id
 
 from app.db.session import get_db
+from app.llm.client import OllamaRequestError
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat_service import chat_service
 
@@ -41,6 +42,12 @@ async def chat(
                 detail="Conversation not found",
             ) from exc
         raise
+    except OllamaRequestError as exc:
+        print(f"[CHAT ERROR] {exc}", flush=True)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The model had a problem answering. Please try again.",
+        ) from exc
 
     return ChatResponse(
         response=result["response"],
