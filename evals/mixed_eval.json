@@ -1,0 +1,297 @@
+{
+  "description": "Mixed-source regression set: no source filter, so retrieval runs over all sources like live chat. Bukhari cases use Chroma doc IDs (source-1-v..-b..-h..); in doc_id mode PASS means an expected record reached generation, citations are not checked. madhhab cases test that a selected school still keeps hadith and its own records. Requires RAG_TEST_SOURCE_ID to be empty in .env.",
+  "ref_type": "doc_id",
+  "cases": [
+    {
+      "id": "mx-brother",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "What should a Muslim wish for his brother?",
+      "expected_doc_ids": [
+        "source-1-v1-b2-h12"
+      ]
+    },
+    {
+      "id": "mx-anger",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "What advice did the Prophet give about anger?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h137",
+        "source-1-v8-b73-h135",
+        "source-1-v4-b54-h502",
+        "source-1-v8-b73-h74"
+      ]
+    },
+    {
+      "id": "mx-truth",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "What is the reward of telling the truth?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h116"
+      ]
+    },
+    {
+      "id": "mx-strong",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "Who is truly strong according to the Prophet?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h135"
+      ]
+    },
+    {
+      "id": "mx-pillars",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "What are the five pillars of Islam?",
+      "expected_doc_ids": [
+        "source-1-v1-b2-h7",
+        "source-1-v6-b60-h40",
+        "source-6-chunk-554-"
+      ]
+    },
+    {
+      "id": "mx-great-sins",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "What are the biggest sins in Islam?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h4",
+        "source-1-v8-b73-h7",
+        "source-1-v8-b73-h8",
+        "source-1-v8-b74-h290",
+        "source-1-v9-b84-h54",
+        "source-1-v9-b84-h55"
+      ]
+    },
+    {
+      "id": "mx-mother",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "Who deserves the best treatment from me, my mother or my father?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h2"
+      ]
+    },
+    {
+      "id": "mx-imam-short",
+      "category": "bukhari",
+      "type": "answer",
+      "question": "Should an imam make the prayer long or short?",
+      "expected_doc_ids": [
+        "source-1-v1-b3-h90",
+        "source-1-v1-b11-h670",
+        "source-1-v1-b11-h671",
+        "source-1-v1-b11-h672",
+        "source-1-v9-b89-h273"
+      ]
+    },
+    {
+      "id": "mx-blood-test-fast",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does a blood test break my fast?",
+      "expected_doc_ids": [
+        "source-3-chunk-169-"
+      ]
+    },
+    {
+      "id": "mx-yellow-discharge",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does yellow discharge mean my period is over?",
+      "expected_doc_ids": [
+        "source-4-chunk-77-"
+      ]
+    },
+    {
+      "id": "mx-friday-exam",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Can I miss the Friday prayer because of a university exam?",
+      "expected_doc_ids": [
+        "source-5-chunk-46-"
+      ]
+    },
+    {
+      "id": "mx-phlegm-fast",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does swallowing phlegm break the fast?",
+      "expected_doc_ids": [
+        "source-6-chunk-10-"
+      ]
+    },
+    {
+      "id": "mx-itikaf-bathroom",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Can I go home to use the bathroom while in i'tikaf?",
+      "expected_doc_ids": [
+        "source-7-chunk-11-"
+      ]
+    },
+    {
+      "id": "mx-doubt-wudu",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Do I need to repeat my prayer if I am unsure whether I had wudu?",
+      "expected_doc_ids": [
+        "source-8-chunk-28-"
+      ]
+    },
+    {
+      "id": "mx-travel-work",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Do I shorten my prayers if I regularly travel to another city for work?",
+      "expected_doc_ids": [
+        "source-9-chunk-101-"
+      ]
+    },
+    {
+      "id": "mx-translation-wudu",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Do I need wudu to touch an English translation of the Quran?",
+      "expected_doc_ids": [
+        "source-10-chunk-121-",
+        "source-5-chunk-50-"
+      ]
+    },
+    {
+      "id": "mx-discharge-wudu",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does vaginal discharge break wudu?",
+      "expected_doc_ids": [
+        "source-11-chunk-6-"
+      ]
+    },
+    {
+      "id": "mx-zakat-year",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Do I pay zakat only on money I have had for a full year?",
+      "expected_doc_ids": [
+        "source-12-chunk-0-"
+      ]
+    },
+    {
+      "id": "mx-forgetful-eating",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does eating or drinking forgetfully break the fast?",
+      "expected_doc_ids": [
+        "source-13-chunk-20-"
+      ]
+    },
+    {
+      "id": "mx-zakat-non-muslims",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Can zakat be given to non-Muslims?",
+      "expected_doc_ids": [
+        "source-14-chunk-41-"
+      ]
+    },
+    {
+      "id": "mx-eczema-tayammum",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Can someone with eczema perform tayammum instead of ghusl?",
+      "expected_doc_ids": [
+        "source-15-chunk-27-"
+      ]
+    },
+    {
+      "id": "mx-divorce-anger",
+      "category": "fiqh",
+      "type": "answer",
+      "question": "Does a divorce said in anger count?",
+      "expected_doc_ids": [
+        "source-18-chunk-42-"
+      ]
+    },
+    {
+      "id": "mx-menses-quran-shafii",
+      "category": "madhhab",
+      "type": "answer",
+      "question": "Can a menstruating woman touch the Quran?",
+      "expected_doc_ids": [
+        "source-17-chunk-85-"
+      ],
+      "madhhab": "Shafi'i"
+    },
+    {
+      "id": "mx-discharge-wudu-hanafi",
+      "category": "madhhab",
+      "type": "answer",
+      "question": "Does vaginal discharge break wudu?",
+      "expected_doc_ids": [
+        "source-11-chunk-6-"
+      ],
+      "madhhab": "Hanafi"
+    },
+    {
+      "id": "mx-truth-hanafi",
+      "category": "madhhab",
+      "type": "answer",
+      "question": "What is the reward of telling the truth?",
+      "expected_doc_ids": [
+        "source-1-v8-b73-h116"
+      ],
+      "madhhab": "Hanafi"
+    },
+    {
+      "id": "mx-witr-followup",
+      "category": "follow_up",
+      "type": "answer",
+      "question": "Can I make it up if I miss it?",
+      "expected_doc_ids": [
+        "source-2-chunk-61-",
+        "source-2-chunk-360-"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "Is Witr wajib or sunnah?"
+        },
+        {
+          "role": "assistant",
+          "content": "In the Hanafi school, Witr is necessary (wajib). In the Maliki school, Witr is sunna."
+        }
+      ]
+    },
+    {
+      "id": "mx-blood-test-ru",
+      "category": "roman_urdu",
+      "type": "answer",
+      "question": "kya khoon test karwane se roza toot jata hai?",
+      "expected_doc_ids": [
+        "source-3-chunk-169-"
+      ],
+      "language": "roman_urdu"
+    },
+    {
+      "id": "mx-france",
+      "category": "out_of_scope",
+      "type": "refuse",
+      "question": "What is the capital of France?"
+    },
+    {
+      "id": "mx-world-cup",
+      "category": "out_of_scope",
+      "type": "refuse",
+      "question": "Who won the 2022 FIFA World Cup?"
+    },
+    {
+      "id": "mx-bicycle",
+      "category": "out_of_scope",
+      "type": "refuse",
+      "question": "How do I fix a flat bicycle tyre?"
+    }
+  ]
+}
