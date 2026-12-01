@@ -57,6 +57,15 @@ class RAGRetriever:
     # after the Chroma search, so fetch more to keep the pool full.
     MADHHAB_OVERFETCH = 4
 
+    # Spellings of each school used in the madhhab metadata, for the
+    # extra search restricted to the selected school.
+    SCHOOL_VALUES = {
+        "hanafi": ["Hanafi"],
+        "shafii": ["Shafi'i", "Shafii", "Shafi"],
+        "maliki": ["Maliki"],
+        "hanbali": ["Hanbali"],
+    }
+
     @staticmethod
     def _normalize(text: str) -> str:
         return " ".join(
@@ -334,6 +343,31 @@ class RAGRetriever:
             and not general_question
         )
 
+    @classmethod
+    def _school_filter(
+        cls,
+        source_id: int | None,
+        madhhab: str | None,
+    ) -> dict | None:
+        values = cls.SCHOOL_VALUES.get(
+            BM25Index._school_key(madhhab)
+        )
+
+        if not values:
+            return None
+
+        school = {"madhhab": {"$in": values}}
+
+        if source_id is None:
+            return school
+
+        return {
+            "$and": [
+                {"source_id": source_id},
+                school,
+            ]
+        }
+
     @staticmethod
     def _fuse(
         rankings: list[list[dict]],
@@ -564,6 +598,49 @@ class RAGRetriever:
                 )
             )
             weights.append(query_weight)
+
+            school_filter = (
+                self._school_filter(source_id, madhhab)
+                if madhhab_active and query_index == 0
+                else None
+            )
+
+            if school_filter is not None:
+                # Extra search over the selected school's records
+                # only, so its ruling reaches the candidates even
+                # when hadith or other records rank above it.
+                try:
+                    school_results = chroma_store.search(
+                        query_embedding=vectors[0],
+                        limit=semantic_pool,
+                        where=school_filter,
+                    )
+                    school_semantic = sorted(
+                        self._extract_results(
+                            school_results,
+                            query_index,
+                        ),
+                        key=lambda d: (
+                            d["distance"],
+                            d["id"],
+                        ),
+                    )
+                    rankings.append(school_semantic)
+                    weights.append(query_weight)
+
+                    print(
+                        f"[RAG] Query {query_index + 1} "
+                        f"{madhhab} school candidates: "
+                        f"{len(school_semantic)}",
+                        flush=True,
+                    )
+
+                except Exception as error:
+                    print(
+                        "[RAG WARNING] School search "
+                        f"failed: {error}",
+                        flush=True,
+                    )
 
             print(
                 f"[TIMING] Query {query_index + 1} "

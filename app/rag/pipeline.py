@@ -2947,6 +2947,90 @@ class RAGPipeline:
         )
         return merged
 
+    SCHOOL_TEXT_PATTERNS = {
+        "Hanafi": re.compile(r"\bhanaf(?:i|is|ite|ites|iyya)\b", re.I),
+        "Shafi'i": re.compile(r"\bshafi(?:['\u2019\u02bf`]?i)?(?:s|tes?|yya)?\b", re.I),
+        "Maliki": re.compile(r"\bmalik(?:i|is|ite|ites|iyya)\b", re.I),
+        "Hanbali": re.compile(r"\bhanbal(?:i|is|ite|ites)\b", re.I),
+    }
+
+    @staticmethod
+    def _madhhab_policy_active(madhhab, general_question):
+        return bool(
+            madhhab
+            and madhhab.casefold() != "general"
+            and not general_question
+        )
+
+    @classmethod
+    def _metadata_school(cls, document):
+        """The school in a document's metadata, spelled as in
+        ALLOWED_MADHHABS, or None for hadith, Mixed and general records."""
+        metadata = (document or {}).get("metadata") or {}
+        key = re.sub(r"[^a-z]", "", unicodedata.normalize(
+            "NFKC", str(metadata.get("madhhab") or "")
+        ).casefold())
+        for school in cls.ALLOWED_MADHHABS:
+            if re.sub(r"[^a-z]", "", school.casefold()) == key:
+                return school
+        return "Shafi'i" if key == "shafi" else None
+
+    @classmethod
+    def _prioritize_selected_madhhab(cls, documents, madhhab):
+        """Stable order: selected school, then records without a school
+        (hadith, Mixed, general), then other schools."""
+        def rank(document):
+            school = cls._metadata_school(document)
+            if school is None:
+                return 1
+            return 0 if school == madhhab else 2
+        ordered = sorted(documents, key=rank)
+        if ordered != documents:
+            print(
+                f"[RAG MADHHAB] Moved {madhhab} passages first",
+                flush=True,
+            )
+        return ordered
+
+    @classmethod
+    def _apply_madhhab_policy(cls, claims, madhhab):
+        """With a madhhab selected: if any claim gives the selected
+        school's position, drop claims that give another school's
+        position and put the selected school first. If none does, keep
+        the other schools' claims and return True so a note is added.
+        Claims naming no school (hadith, general) are always kept.
+        """
+        selected, neutral, other = [], [], []
+        for claim in claims:
+            text = str(claim.get("text") or "")
+            named = {
+                school for school, pattern in cls.SCHOOL_TEXT_PATTERNS.items()
+                if pattern.search(text)
+            }
+            school = cls._metadata_school(claim.get("document"))
+            if madhhab in named or (school == madhhab and not named):
+                selected.append(claim)
+            elif named or (school and school != madhhab):
+                other.append(claim)
+            else:
+                neutral.append(claim)
+        if selected:
+            if other:
+                print(
+                    f"[RAG MADHHAB] Removed {len(other)} other-school "
+                    f"claim(s); kept {madhhab}",
+                    flush=True,
+                )
+            return selected + neutral, False
+        if other:
+            print(
+                f"[RAG MADHHAB] No {madhhab} claim found; keeping "
+                "other schools with a note",
+                flush=True,
+            )
+            return neutral + other, True
+        return claims, False
+
     @classmethod
     def _record_madhhab(cls, claim):
         metadata = (claim.get("document") or {}).get("metadata") or {}
@@ -3109,6 +3193,8 @@ class RAGPipeline:
             limit=self.EVIDENCE_CANDIDATE_POOL,
         )
         documents = self._prioritize_direct_evidence(retrieval_query, documents)
+        if self._madhhab_policy_active(madhhab, general_question):
+            documents = self._prioritize_selected_madhhab(documents, madhhab)
         if definition_topic:
             prepared = self._prepare_passages(documents)
             generic = [
@@ -3802,6 +3888,11 @@ class RAGPipeline:
                     kept_claims,
                     key=lambda c: str(c["document"].get("id") or "") != primary_record_id,
                 )
+            madhhab_note = False
+            if self._madhhab_policy_active(madhhab, general_question):
+                kept_claims, madhhab_note = self._apply_madhhab_policy(
+                    kept_claims, madhhab
+                )
             if record_mode:
                 kept_claims = self._merge_fragment_claims(kept_claims)
                 # Group each school's claims together, then name the school.
@@ -3819,6 +3910,12 @@ class RAGPipeline:
                 return self._refuse(
                     "assembled answer incomplete",
                     self.INVALID_MESSAGE,
+                )
+            if madhhab_note:
+                answer += (
+                    f"\n\nNote: The {madhhab} ruling on this was not "
+                    "found in the available sources; the positions above "
+                    "are from other schools."
                 )
         # Clean PDF artifacts only in user-visible text, after verification.
         # Keep source evidence unchanged for quote matching and auditing.
