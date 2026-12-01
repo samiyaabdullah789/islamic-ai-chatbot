@@ -2143,18 +2143,50 @@ class RAGPipeline:
                 return (intro + "\n" if intro else "") + "\n".join(lines)
 
         sentences = []
-        seen = set()
+        seen = []
+        previous_intro = None
         for claim in RAGPipeline._deduplicate_claims(claims):
             text = claim["text"].strip().rstrip(",;:-/ ")
             key = RAGPipeline._normalize_text(text)
-            if not key or key in seen:
+            # Skip exact and near-exact repeats (e.g. "endeavors" /
+            # "endeavours" from two sources quoting the same hadith).
+            if not key or any(
+                key == other
+                or SequenceMatcher(None, key, other).ratio() >= 0.92
+                for other in seen
+            ):
                 continue
-            seen.add(key)
+            seen.append(key)
+            if not sentences:
+                # Nothing precedes the first sentence to contrast with.
+                stripped = RAGPipeline.LEADING_CONNECTOR.sub("", text, count=1)
+                if stripped and stripped != text:
+                    text = stripped[0].upper() + stripped[1:]
+            # "The Prophet (...) said, A. The Prophet (...) said, B." ->
+            # "The Prophet (...) said, A. He also said, B."
+            intro = RAGPipeline.SPEAKER_INTRO.match(text)
+            intro_key = (
+                RAGPipeline._normalize_text(intro.group(1)) if intro else None
+            )
+            if intro and intro_key == previous_intro:
+                text = "He also said, " + intro.group(2)
+            previous_intro = intro_key
             if text and text[-1] not in ".!?\"')”’":
                 text += "."
             if text:
                 sentences.append(text)
         return " ".join(sentences)
+    LEADING_CONNECTOR = re.compile(
+        r"^(?:despite this|despite that|however|moreover|furthermore|"
+        r"additionally|in addition|also|therefore|thus|nevertheless|"
+        r"nonetheless|but|and|so)\b,?\s+",
+        re.I,
+    )
+    SPEAKER_INTRO = re.compile(
+        r"^((?:the prophet|the messenger of allah|allah's messenger|"
+        r"allah's apostle|the messenger)\b[^.!?]{0,60}?\bsaid),?\s+(\S.*)$",
+        re.I | re.S,
+    )
     @staticmethod
     def _example_source_index(source_context):
         match = re.search(r"(?:^|\n)PASSAGE (\d+)\n", source_context)
@@ -2871,6 +2903,27 @@ class RAGPipeline:
             and not re.search(r"\byou\b", quote, re.I)
         ):
             return f"quote is about '{third_person.group(0)}', claim says 'you'"
+        # 3. The claim copies the original asker's own details (a number,
+        # or "your journeys") from the record's question that the user
+        # did not mention, e.g. "your journeys of 90 to 120 km".
+        source_question = str(claim.get("source_question") or "")
+        if source_question:
+            user_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", str(question or "")))
+            copied = [
+                number for number in re.findall(r"\d+(?:[.,]\d+)?", text)
+                if number not in user_numbers
+                and re.search(rf"(?<![\d.,]){re.escape(number)}(?![\d])", source_question)
+            ]
+            if copied:
+                return "claim copies the asker's details (" + ", ".join(copied) + ")"
+            for match in re.finditer(r"\byour\s+([a-z][a-z'-]+)", text, re.I):
+                # Compare on a short prefix so "prayers" matches "prayer".
+                stem = re.escape(match.group(1).casefold()[:5])
+                if (
+                    re.search(rf"\b{stem}", source_question, re.I)
+                    and not re.search(rf"\b{stem}", str(question or ""), re.I)
+                ):
+                    return f"claim copies the asker's details ('{match.group(0)}')"
         return None
 
     IN_LAW_PATTERN = re.compile(r"\b(?:in[- ]laws?|(?:mother|father|son|daughter|brother|sister)[- ]in[- ]laws?)\b", re.I)
