@@ -118,8 +118,40 @@ class BM25Index:
             flush=True,
         )
 
-    @staticmethod
+    # The four schools a user can select. A record of one of
+    # these schools is hidden when the user selected another.
+    SCHOOL_KEYS = {
+        "hanafi": "hanafi",
+        "shafii": "shafii",
+        "shafi": "shafii",
+        "maliki": "maliki",
+        "hanbali": "hanbali",
+    }
+
+    @classmethod
+    def _school_key(cls, value):
+        text = unicodedata.normalize(
+            "NFKC", str(value or "")
+        ).casefold()
+        text = re.sub(r"[^a-z]", "", text)
+        return cls.SCHOOL_KEYS.get(text)
+
+    @classmethod
+    def madhhab_allows(cls, document_madhhab, selected):
+        """Keep the selected school and documents with no school
+        (hadith, general or mixed records); drop other schools."""
+        document_school = cls._school_key(document_madhhab)
+        if document_school is None:
+            return True
+        selected_school = cls._school_key(selected)
+        return (
+            selected_school is None
+            or document_school == selected_school
+        )
+
+    @classmethod
     def _matches(
+        cls,
         metadata,
         source_id,
         madhhab,
@@ -137,9 +169,9 @@ class BM25Index:
             and madhhab.casefold() != "general"
             and not general_question
         ):
-            return (
-                str(metadata.get("madhhab", "")).casefold()
-                == madhhab.casefold()
+            return cls.madhhab_allows(
+                metadata.get("madhhab"),
+                madhhab,
             )
 
         return True

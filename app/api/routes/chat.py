@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 # Temporary JWT authentication - disabled for now
@@ -26,13 +26,21 @@ async def chat(
     # Temporary development user until app authentication is integrated
     user_id = "1"
 
-    result = await chat_service.process_message(
-        db=db,
-        user_id=user_id,
-        message=request.message,
-        conversation_id=request.conversation_id,
-        madhhab=request.madhhab,
-    )
+    try:
+        result = await chat_service.process_message(
+            db=db,
+            user_id=user_id,
+            message=request.message,
+            conversation_id=request.conversation_id,
+            madhhab=request.madhhab,
+        )
+    except ValueError as exc:
+        if str(exc) == "Conversation not found":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Conversation not found",
+            ) from exc
+        raise
 
     return ChatResponse(
         response=result["response"],

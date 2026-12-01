@@ -1,5 +1,29 @@
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def parse_test_source_id(value) -> int | None:
+    """Empty means all sources; otherwise a positive whole number."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError("RAG_TEST_SOURCE_ID must be a positive whole number")
+    if isinstance(value, int):
+        source_id = value
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        if not text.isdigit():
+            raise ValueError(
+                "RAG_TEST_SOURCE_ID must be a positive whole number "
+                f"or empty, got {text!r}"
+            )
+        source_id = int(text)
+    if source_id <= 0:
+        raise ValueError("RAG_TEST_SOURCE_ID must be positive")
+    return source_id
 
 
 class Settings(BaseSettings):
@@ -28,6 +52,17 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 30
+
+    # Restrict retrieval to one source (testing). Empty = all sources.
+    RAG_TEST_SOURCE_ID: int | None = None
+
+    # POST /sources/{id}/ingest is blocked unless this is true.
+    ENABLE_SOURCE_INGESTION: bool = False
+
+    @field_validator("RAG_TEST_SOURCE_ID", mode="before")
+    @classmethod
+    def _parse_test_source_id(cls, value):
+        return parse_test_source_id(value)
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -1,6 +1,4 @@
 
-import os
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -9,6 +7,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.source import (
     SourceCreate,
@@ -125,12 +124,8 @@ async def ingest_registered_source(
 ):
     # Disabled until proper authentication
     # and authorization are implemented.
-    ingestion_enabled = (
-        os.getenv(
-            "ENABLE_SOURCE_INGESTION",
-            "false",
-        ).lower() == "true"
-    )
+    # Read from .env / environment through settings.
+    ingestion_enabled = settings.ENABLE_SOURCE_INGESTION
 
     if not ingestion_enabled:
         raise HTTPException(

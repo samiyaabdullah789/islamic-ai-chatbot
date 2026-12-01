@@ -66,25 +66,9 @@ class ChatService:
         )
 
         # -----------------------------------
-        # 3. Save user message
-        # -----------------------------------
-        start = time.perf_counter()
-
-        message_repository.create(
-            db=db,
-            conversation_id=conversation.id,
-            role="user",
-            content=message,
-        )
-
-        print(
-            f"[TIMING] Save user message: "
-            f"{time.perf_counter() - start:.2f}s",
-            flush=True,
-        )
-
-        # -----------------------------------
-        # 4. Generate RAG answer
+        # 3. Generate RAG answer
+        # (Nothing is saved before this succeeds, so a failed
+        # request leaves no unanswered user message behind.)
         # -----------------------------------
         start = time.perf_counter()
 
@@ -102,6 +86,24 @@ class ChatService:
 
         print(
             f"[TIMING] RAG + LLM total: "
+            f"{time.perf_counter() - start:.2f}s",
+            flush=True,
+        )
+
+        # -----------------------------------
+        # 4. Save user message
+        # -----------------------------------
+        start = time.perf_counter()
+
+        message_repository.create(
+            db=db,
+            conversation_id=conversation.id,
+            role="user",
+            content=message,
+        )
+
+        print(
+            f"[TIMING] Save user message: "
             f"{time.perf_counter() - start:.2f}s",
             flush=True,
         )

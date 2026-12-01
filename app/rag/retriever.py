@@ -7,9 +7,10 @@ import re
 import time
 import unicodedata
 
+from app.core.config import parse_test_source_id, settings
 from app.embeddings.ollama_embeddings import embedding_service
 from app.vector_store.chroma_store import chroma_store
-from app.rag.bm25_index import bm25_index
+from app.rag.bm25_index import BM25Index, bm25_index
 
 
 class RAGRetriever:
@@ -51,6 +52,10 @@ class RAGRetriever:
 
     # Prevent too many embedding and Chroma calls.
     MAX_SEARCH_QUERIES = 3
+
+    # With a madhhab selected, other schools' records are removed
+    # after the Chroma search, so fetch more to keep the pool full.
+    MADHHAB_OVERFETCH = 4
 
     @staticmethod
     def _normalize(text: str) -> str:
@@ -292,21 +297,15 @@ class RAGRetriever:
 
     @staticmethod
     def _get_test_source_id() -> int | None:
-        value = os.getenv(
-            "RAG_TEST_SOURCE_ID", ""
-        ).strip()
+        # A process environment variable (e.g. set by an eval
+        # script at run time) wins; otherwise use the .env value
+        # loaded into settings.
+        value = os.environ.get("RAG_TEST_SOURCE_ID")
 
-        if not value:
-            return None
+        if value is None:
+            return settings.RAG_TEST_SOURCE_ID
 
-        source_id = int(value)
-
-        if source_id <= 0:
-            raise ValueError(
-                "RAG_TEST_SOURCE_ID must be positive"
-            )
-
-        return source_id
+        return parse_test_source_id(value)
 
     @staticmethod
     def _build_filter(
@@ -315,29 +314,25 @@ class RAGRetriever:
         general_question: bool,
     ) -> dict | None:
 
-        conditions = []
-
+        # Madhhab is not filtered in ChromaDB: an exact-match
+        # filter dropped every document without a madhhab
+        # (all Bukhari hadith). It is applied after the search
+        # with bm25_index.madhhab_allows instead.
         if source_id is not None:
-            conditions.append({
-                "source_id": source_id
-            })
+            return {"source_id": source_id}
 
-        if (
+        return None
+
+    @staticmethod
+    def _madhhab_active(
+        madhhab: str | None,
+        general_question: bool,
+    ) -> bool:
+        return bool(
             madhhab
             and madhhab.casefold() != "general"
             and not general_question
-        ):
-            conditions.append({
-                "madhhab": madhhab
-            })
-
-        if not conditions:
-            return None
-
-        if len(conditions) == 1:
-            return conditions[0]
-
-        return {"$and": conditions}
+        )
 
     @staticmethod
     def _fuse(
@@ -441,8 +436,22 @@ class RAGRetriever:
             f"{madhhab or 'General'}",
             flush=True,
         )
+        madhhab_active = self._madhhab_active(
+            madhhab,
+            general_question,
+        )
+
         print(
             f"[RAG] ChromaDB filter: {where_filter}",
+            flush=True,
+        )
+        print(
+            "[RAG] Madhhab filter: "
+            + (
+                f"{madhhab} + documents without a school"
+                if madhhab_active
+                else "off"
+            ),
             flush=True,
         )
         print(
@@ -516,7 +525,11 @@ class RAGRetriever:
 
             results = chroma_store.search(
                 query_embedding=vectors[0],
-                limit=semantic_pool,
+                limit=(
+                    semantic_pool * self.MADHHAB_OVERFETCH
+                    if madhhab_active
+                    else semantic_pool
+                ),
                 where=where_filter,
             )
 
@@ -524,6 +537,22 @@ class RAGRetriever:
                 results,
                 query_index,
             )
+
+            if madhhab_active:
+                # Keep the selected school and documents without a
+                # school (hadith, general records); drop only records
+                # of a different school.
+                semantic = sorted(
+                    (
+                        document
+                        for document in semantic
+                        if BM25Index.madhhab_allows(
+                            document["metadata"].get("madhhab"),
+                            madhhab,
+                        )
+                    ),
+                    key=lambda d: (d["distance"], d["id"]),
+                )[:semantic_pool]
 
             rankings.append(
                 sorted(
