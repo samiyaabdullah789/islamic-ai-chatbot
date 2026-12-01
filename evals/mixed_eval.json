@@ -94,7 +94,8 @@
       "type": "answer",
       "question": "Does a blood test break my fast?",
       "expected_doc_ids": [
-        "source-3-chunk-169-"
+        "source-3-chunk-169-",
+        "source-17-chunk-187-"
       ]
     },
     {
@@ -148,7 +149,9 @@
       "type": "answer",
       "question": "Do I shorten my prayers if I regularly travel to another city for work?",
       "expected_doc_ids": [
-        "source-9-chunk-101-"
+        "source-9-chunk-101-",
+        "source-18-chunk-244-",
+        "source-2-chunk-104-"
       ]
     },
     {
@@ -167,7 +170,12 @@
       "type": "answer",
       "question": "Does vaginal discharge break wudu?",
       "expected_doc_ids": [
-        "source-11-chunk-6-"
+        "source-11-chunk-6-",
+        "source-2-chunk-309-",
+        "source-9-chunk-771-",
+        "source-5-chunk-158-",
+        "source-2-chunk-225-",
+        "source-11-chunk-570-"
       ]
     },
     {
@@ -212,7 +220,9 @@
       "type": "answer",
       "question": "Does a divorce said in anger count?",
       "expected_doc_ids": [
-        "source-18-chunk-42-"
+        "source-18-chunk-42-",
+        "source-18-chunk-417-",
+        "source-18-chunk-81-"
       ]
     },
     {
@@ -231,7 +241,11 @@
       "type": "answer",
       "question": "Does vaginal discharge break wudu?",
       "expected_doc_ids": [
-        "source-11-chunk-6-"
+        "source-11-chunk-6-",
+        "source-2-chunk-309-",
+        "source-9-chunk-771-",
+        "source-5-chunk-158-",
+        "source-2-chunk-225-"
       ],
       "madhhab": "Hanafi"
     },
@@ -271,7 +285,8 @@
       "type": "answer",
       "question": "kya khoon test karwane se roza toot jata hai?",
       "expected_doc_ids": [
-        "source-3-chunk-169-"
+        "source-3-chunk-169-",
+        "source-17-chunk-187-"
       ],
       "language": "roman_urdu"
     },
