@@ -1851,6 +1851,10 @@ class RAGPipeline:
                 "For a count/frequency question, a statement about the number "
                 "of constituent units (such as repetitions in one act) is not "
                 "the number of requested acts. Give direct count evidence priority. "
+                "For a general ruling question, prefer a passage that states "
+                "the general ruling over one about a narrower special case "
+                "(a particular body part, illness or situation) the user did "
+                "not mention. "
                 "If no passage directly answers, choose null. "
                 "Return JSON only: primary_index (integer or null), "
                 "supporting_indexes (list of integers). For a narrowly scoped factual question, prefer one "
@@ -1944,15 +1948,23 @@ class RAGPipeline:
         if (
             len(chosen) == 1
             and supporting
-            and self._is_legal_status_question(question)
+            and self._is_ruling_question(question)
         ):
-            # A ruling question ("wajib or sunnah?") is often answered by
-            # two records giving different scholars' positions. Keep the
-            # selector's own supporting record rather than replacing it
-            # with the next reranked passage.
+            # A ruling question ("wajib or sunnah?", "does bleeding break
+            # wudu?") is often answered by two records giving different
+            # scholars' positions. Keep the selector's own supporting record
+            # rather than replacing it with the next reranked passage;
+            # prefer one from a different school than the main record.
+            records = [i for i in supporting if self._is_record_passage(by_index[i])]
+            main_school = self._record_school(by_index[primary])
             record = next(
-                (i for i in supporting if self._is_record_passage(by_index[i])),
-                None,
+                (
+                    i for i in records
+                    if main_school
+                    and self._record_school(by_index[i])
+                    and self._record_school(by_index[i]) != main_school
+                ),
+                records[0] if records else None,
             )
             if record is not None:
                 chosen.append(record)
@@ -3209,6 +3221,12 @@ class RAGPipeline:
             span = " ".join(str(entry[1]).split())
             if not self.CONDITION_MARKER.search(span):
                 continue
+            # A quoted verse or hadith ("...touched by none except the
+            # purified." [Quran, 56:79]) is evidence, not a condition.
+            if re.match(r"^[\"\u201c\u2018'\u2026.]", span) or re.search(
+                r"[\"\u201d\u2019]\s*(?:\[[^\]]*\]|\([^)]*\))?\s*\.?$", span
+            ):
+                continue
             span_words = {
                 word[:5] for word in re.findall(r"[a-z]+", span.casefold())
             }
@@ -3241,6 +3259,48 @@ class RAGPipeline:
         value = str(metadata.get("madhhab") or "").strip()
         return value if value in cls.ALLOWED_MADHHABS else None
 
+    # Standard reference works of one school only. Used to name the school
+    # of a record whose metadata has none, e.g. an answer citing only
+    # "Ibn 'Abidin, Radd al-Muhtar" is a Hanafi answer.
+    SCHOOL_BOOKS = {
+        "Hanafi": re.compile(
+            r"\b(?:Ibn\s*[`'\u2018\u2019\u02bf]?\s*Abidin|Radd al-Muhtar|Maraqi al-Falah|"
+            r"Nur al-Idah|Shurunbulali|Tahtawi|Hidaya|Marghinani|Kasani|Bada.i|"
+            r"Fatawa Hindiyya|Durr al-Mukhtar|Haskafi|Hadiyya al-.Ala.iyya)\b", re.I),
+        "Shafi'i": re.compile(
+            r"\b(?:Minhaj al-Talibin|Mughni al-Muhtaj|Shirbini|Tuhfat al-Muhtaj|"
+            r"Haytami|Nihayat al-Muhtaj|Ramli|Umdat al-Salik|Reliance of the Traveller)\b", re.I),
+        "Maliki": re.compile(
+            r"\b(?:Mukhtasar Khalil|Dardir|Dasuqi|Sharh al-Kabir|Risala|Ibn Abi Zayd)\b", re.I),
+        "Hanbali": re.compile(
+            r"\b(?:Buhuti|Kashshaf al-Qina|Rawd al-Murbi|Zad al-Mustaqni|Ibn Qudama)\b", re.I),
+    }
+
+    @classmethod
+    def _record_school(cls, item):
+        """School of a fatwa record (passage or claim): metadata first;
+        otherwise the one school the answer names or cites books of.
+        None when unknown or when the answer covers several schools."""
+        school = cls._record_madhhab(item)
+        if school:
+            return school
+        if not cls._is_record_passage(item):
+            return None
+        text = str(item.get("source_answer") or "")
+        named = {
+            name for name, pattern in cls.SCHOOL_TEXT_PATTERNS.items()
+            if pattern.search(text)
+        }
+        if len(named) == 1:
+            return next(iter(named))
+        if named:
+            return None
+        cited = {
+            name for name, pattern in cls.SCHOOL_BOOKS.items()
+            if pattern.search(text)
+        }
+        return next(iter(cited)) if len(cited) == 1 else None
+
     KEEP_CAPITAL = frozenset({
         "allah", "imam", "shaykh", "sheikh", "prophet", "messenger", "abu",
         "ibn", "qur'an", "quran", "ramadan", "hajj", "friday", "muslims",
@@ -3257,7 +3317,7 @@ class RAGPipeline:
         result = []
         previous = None
         for claim in claims:
-            school = cls._record_madhhab(claim) if cls._is_record_passage(claim) else None
+            school = cls._record_school(claim) if cls._is_record_passage(claim) else None
             text = str(claim.get("text") or "").strip()
             if (
                 school
@@ -3298,6 +3358,21 @@ class RAGPipeline:
     @classmethod
     def _is_legal_status_question(cls, question):
         return bool(cls.LEGAL_STATUS_QUESTION.search(str(question or "")))
+
+    NULLIFIER_QUESTION = re.compile(
+        r"\b(?:break|breaks|breaking|invalidat\w*|nullif\w*|spoil\w*|void)\b"
+        r".*\b(?:wudu|wudhu|wuzu|ablution|ghusl|fast|fasting|roza|prayer|salah|salat|namaz)\b",
+        re.I,
+    )
+
+    @classmethod
+    def _is_ruling_question(cls, question):
+        """Legal-status questions ("is it halal?") and nullifier questions
+        ("does bleeding break wudu?"): both are often answered by records
+        of different schools."""
+        return cls._is_legal_status_question(question) or bool(
+            cls.NULLIFIER_QUESTION.search(str(question or ""))
+        )
 
     def _retry_record(self, stage, message, passages=None, rejected_claims=(), exclude_documents=()):
         """Summarise a failed first attempt so the retry cannot repeat it.
@@ -3781,11 +3856,16 @@ class RAGPipeline:
                             flush=True,
                         )
                         claim["source_index"] = actual_index
+        added_condition_keys = set()
         if record_mode and primary_record_id and isinstance(raw_claims, list):
-            raw_claims = raw_claims + self._missing_condition_claims(
+            added_conditions = self._missing_condition_claims(
                 retrieval_query, raw_claims, passages,
                 evidence_catalog, primary_record_id,
             )
+            added_condition_keys = {
+                self._normalize_text(item["text"]) for item in added_conditions
+            }
+            raw_claims = raw_claims + added_conditions
         verified_claims = self._validate_claims(
             raw_claims,
             passages,
@@ -3985,6 +4065,9 @@ class RAGPipeline:
                     # the reason or condition out of the answer.
                     or (primary_record_id and str(claim["document"].get("id") or "") == primary_record_id)
                 )
+                # A condition sentence the code added (not the model) is
+                # dropped if the audit finds it irrelevant.
+                and self._normalize_text(str(claim.get("quote") or "")) not in added_condition_keys
             ]
             if protected:
                 audited = (
@@ -4119,10 +4202,10 @@ class RAGPipeline:
                 # Group each school's claims together, then name the school.
                 order = []
                 for claim in kept_claims:
-                    school = self._record_madhhab(claim)
+                    school = self._record_school(claim)
                     if school not in order:
                         order.append(school)
-                kept_claims = sorted(kept_claims, key=lambda c: order.index(self._record_madhhab(c)))
+                kept_claims = sorted(kept_claims, key=lambda c: order.index(self._record_school(c)))
                 display_claims = self._attribute_madhhab(kept_claims, madhhab)
             else:
                 display_claims = kept_claims
