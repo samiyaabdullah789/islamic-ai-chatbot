@@ -2006,7 +2006,15 @@ class RAGPipeline:
         # material.  One reranked alternative is retained as a safety net:
         # the selector may have missed a directly responsive document.
         # Explicit counts/lists can still use all five distinct sources.
-        exact = next(
+        by_index_all = {p["source_index"]: p for p in passages}
+        primary_matches = (
+            primary in by_index_all
+            and self._is_record_passage(by_index_all[primary])
+            and self._matches_record_question(
+                question, by_index_all[primary].get("source_question")
+            )
+        )
+        exact = None if primary_matches else next(
             (
                 p["source_index"] for p in passages
                 if self._is_record_passage(p)
@@ -2065,17 +2073,22 @@ class RAGPipeline:
             records = [i for i in supporting if self._is_record_passage(by_index[i])]
             main_school = self._record_school(by_index[primary])
             asked = self._question_keys(question)
-            record = next(
-                (
-                    i for i in records
-                    if main_school
-                    and self._record_school(by_index[i])
-                    and self._record_school(by_index[i]) != main_school
-                    # Only a record asking about the same thing, not e.g. a
-                    # Shafi'i answer about entering the kitchen.
-                    and len(asked & self._question_keys(by_index[i].get("source_question"))) >= 2
-                ),
-                records[0] if records else None,
+            def overlap(i):
+                return len(asked & self._question_keys(by_index[i].get("source_question")))
+            others = [
+                i for i in records
+                if main_school
+                and self._record_school(by_index[i])
+                and self._record_school(by_index[i]) != main_school
+                # Only a record asking about the same thing, not e.g. a
+                # Shafi'i answer about entering the kitchen.
+                and overlap(i) >= 2
+            ]
+            # The other school's record whose question is closest to the
+            # user's; ties keep the selector's order.
+            record = (
+                max(others, key=lambda i: (overlap(i), -others.index(i)))
+                if others else (records[0] if records else None)
             )
             if record is not None:
                 chosen.append(record)
@@ -2275,6 +2288,10 @@ class RAGPipeline:
         previous_intro = None
         for claim in RAGPipeline._deduplicate_claims(claims):
             text = claim["text"].strip().rstrip(",;:-/ ")
+            # "d) if one puts a finger ..." -> "If one puts a finger ..."
+            unmarked = RAGPipeline.LIST_MARKER.sub("", text, count=1)
+            if unmarked and unmarked != text:
+                text = unmarked[0].upper() + unmarked[1:]
             key = RAGPipeline._normalize_text(text)
             # Skip exact and near-exact repeats (e.g. "endeavors" /
             # "endeavours" from two sources quoting the same hadith).
@@ -2304,6 +2321,8 @@ class RAGPipeline:
             if text:
                 sentences.append(text)
         return " ".join(sentences)
+    LIST_MARKER = re.compile(r"^\s*(?:\(?[a-z]\)|\(?\d{1,2}[.)]|\((?:i|ii|iii|iv|v|vi)\))\s+")
+
     LEADING_CONNECTOR = re.compile(
         r"^(?:despite this|despite that|however|moreover|furthermore|"
         r"additionally|in addition|also|therefore|thus|nevertheless|"
@@ -3429,7 +3448,7 @@ class RAGPipeline:
         previous = None
         for claim in claims:
             school = cls._record_school(claim) if cls._is_record_passage(claim) else None
-            text = str(claim.get("text") or "").strip()
+            text = cls.LIST_MARKER.sub("", str(claim.get("text") or "").strip(), count=1)
             if (
                 school
                 and school != selected_madhhab
