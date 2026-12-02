@@ -477,7 +477,7 @@ class RAGPipeline:
     TRANSLATION_TERMS = (
         (r"\ballah\b", "Allah", "اللہ", r"\ballah\b", r"الل[ہّٰ]", True),
         (r"\bprophet\b|\bmessenger\b|\bapostle\b", "Nabi ﷺ / Rasool", "نبی ﷺ / رسول",
-         r"\bnabi\b|\brasoo?l|\bpaighambar|\bpayghambar|\bhuzoo?r|ﷺ",
+         r"\bnabi\b|\brasoo?l|\bpaighambar|\bpayghambar|\bhuzoo?r|ﷺ|\bprophet\b|\bmessenger\b",
          r"نبی|رسول|پیغمبر|حضور|ﷺ", True),
         (r"\bpray(?:er|ers|ing)?\b|\bsalah\b|\bsalat\b", "namaz", "نماز",
          r"\bnam(?:a|aa)z|\bsal(?:a|aa)h?t?\b|\bdua\b|\bibadat", r"نماز|صلا|دعا|عبادت", True),
@@ -2783,6 +2783,54 @@ class RAGPipeline:
                 return False
         return True
 
+    async def _translation_meaning_problem(self, answer, translated, language):
+        """Ask the model whether the translation says what the English says.
+
+        Catches a sentence left incomplete, e.g. "A Muslim should wish for
+        his brother what he wishes for himself" translated as
+        "ایک مسلمان اپنے بھائی کے لیے اپنے لیے چاہتا ہے". Any error in this
+        check accepts the translation: it must never block an answer.
+        """
+        target = "Roman Urdu" if language == "roman_urdu" else "Urdu"
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    f"You compare an English text with its {target} "
+                    "translation. Reply with JSON only: "
+                    '{"same_meaning": true or false, "problem": "short reason"}. '
+                    "same_meaning is false only if the translation drops, adds "
+                    "or changes a fact, a person, an action, an object, a "
+                    "negation or a ruling, or leaves a sentence incomplete. "
+                    "Different wording, word order or style is fine."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"ENGLISH:\n{answer}\n\nTRANSLATION:\n{translated}",
+            },
+        ]
+        start = time.perf_counter()
+        try:
+            raw = await ollama_client.generate(messages, task="verify")
+        except Exception as error:
+            print(f"[LANGUAGE] Meaning check failed: {error}", flush=True)
+            return None
+        raw = re.sub(r"<think>.*?</think>", "", str(raw), flags=re.S | re.I)
+        print(
+            f"[TIMING] Translation meaning check: {time.perf_counter() - start:.2f}s",
+            flush=True,
+        )
+        found = re.search(r"\{.*\}", raw, re.S)
+        try:
+            result = json.loads(found.group(0)) if found else None
+        except (ValueError, TypeError):
+            result = None
+        if not isinstance(result, dict) or result.get("same_meaning") is not False:
+            return None
+        reason = str(result.get("problem") or "meaning changed")[:200]
+        return f"Meaning check failed: {reason}"
+
     async def _translate_verified_answer(self, answer, language):
         """Translate only after evidence checks; never translate citations.
 
@@ -2874,7 +2922,15 @@ class RAGPipeline:
             else:
                 problem = self._translation_terms_problem(answer, translated, language)
                 if not problem:
+                    problem = await self._translation_meaning_problem(
+                        answer, translated, language
+                    )
+                if not problem:
                     return translated
+            print(
+                f"[LANGUAGE] Rejected translation: {self._preview(translated, 300)}",
+                flush=True,
+            )
             if attempt == 1:
                 print(
                     f"[LANGUAGE] {problem}; retrying with a stricter prompt",
