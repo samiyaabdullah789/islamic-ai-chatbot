@@ -613,6 +613,95 @@ class RAGPipeline:
         # Missing final punctuation alone
         # does not make an answer incomplete.
         return False
+    # Fix 5: a fatwa record whose own question is (almost) the user's
+    # question. Synonyms share one key so "invalidate wudu (ablution)"
+    # matches "break wudu".
+    QUESTION_SYNONYMS = {
+        "break": "break", "breaks": "break", "breaking": "break",
+        "invalidate": "break", "invalidates": "break", "invalidating": "break",
+        "nullify": "break", "nullifies": "break", "nullifying": "break",
+        "spoil": "break", "spoils": "break", "void": "break",
+        "wudu": "wudu", "wudhu": "wudu", "wuzu": "wudu", "ablution": "wudu",
+        "menses": "menses", "menstruation": "menses", "menstruating": "menses",
+        "menstrual": "menses", "period": "menses", "periods": "menses",
+        "hayd": "menses", "haydh": "menses", "haid": "menses",
+        "recite": "recite", "recites": "recite", "reciting": "recite",
+        "recitation": "recite",
+        "quran": "quran", "koran": "quran",
+        "woman": "woman", "women": "woman", "female": "woman", "lady": "woman",
+        "prayer": "prayer", "prayers": "prayer", "pray": "prayer",
+        "salah": "prayer", "salat": "prayer", "namaz": "prayer",
+        "fast": "fast", "fasting": "fast", "fasts": "fast", "roza": "fast",
+        "bleeding": "bleed", "bleed": "bleed", "blood": "bleed",
+        "travel": "travel", "travels": "travel", "travelling": "travel",
+        "traveling": "travel", "traveller": "travel", "traveler": "travel",
+        "journey": "travel", "trip": "travel",
+        "shorten": "shorten", "shortening": "shorten", "qasr": "shorten",
+    }
+    QUESTION_FILLER = frozenset({
+        "a", "an", "the", "is", "are", "was", "be", "it", "its", "of", "in",
+        "on", "at", "to", "for", "by", "or", "and", "if", "do", "does", "did",
+        "can", "could", "may", "might", "will", "would", "should", "shall",
+        "i", "my", "me", "we", "our", "you", "your", "one", "ones", "someone",
+        "person", "what", "when", "how", "why", "which", "who", "during",
+        "while", "whilst", "with", "without", "from", "about", "this", "that",
+        "permissible", "permitted", "allowed", "allow", "okay", "ok", "valid",
+        "halal", "haram", "ruling", "islam", "islamic", "state", "her", "his",
+        "she", "he", "they", "their", "any", "s", "ritual",
+    })
+
+    @classmethod
+    def _question_keys(cls, text):
+        """Content-word keys of the first question in a text."""
+        text = str(text or "").casefold().replace("\u2019", "'")
+        first = re.split(r"\?", text, maxsplit=1)[0]
+        keys = set()
+        for word in re.findall(r"[a-z']+", first):
+            word = word.replace("'", "")
+            if not word or word in cls.QUESTION_FILLER:
+                continue
+            key = cls.QUESTION_SYNONYMS.get(word)
+            if key is None:
+                key = word[:-1] if len(word) > 4 and word.endswith("s") else word
+            keys.add(key)
+        return keys
+
+    @classmethod
+    def _matches_record_question(cls, question, source_question):
+        """True when the record's own question asks what the user asked:
+        at most one user word missing, at most one extra word."""
+        asked = cls._question_keys(question)
+        theirs = cls._question_keys(source_question)
+        if len(asked) < 2 or not theirs:
+            return False
+        shared = asked & theirs
+        return (
+            len(shared) >= max(2, len(asked) - 1)
+            and len(theirs - asked) <= 1
+        )
+
+    def _exact_question_records(self, question, documents, limit=2):
+        """Fatwa records among the documents whose question matches the
+        user's question, fewest extra words first."""
+        found = []
+        for rank, document in enumerate(documents):
+            if not self._is_record_passage({"document": document}):
+                continue
+            source_question, _ = self._split_sections(document.get("content", ""))
+            if self._matches_record_question(question, source_question):
+                extra = len(self._question_keys(source_question) - self._question_keys(question))
+                found.append((extra, rank, document))
+        return [d for _, _, d in sorted(found, key=lambda x: (x[0], x[1]))][:limit]
+
+    @staticmethod
+    def _promote_documents(ranked, promoted):
+        """Put promoted documents first; keep the list's length."""
+        if not promoted:
+            return ranked
+        ids = {str(d.get("id") or "") for d in promoted}
+        rest = [d for d in ranked if str(d.get("id") or "") not in ids]
+        return (list(promoted) + rest)[:max(len(ranked), len(promoted))]
+
     def _prepare_passages(self, documents):
         passages = []
         for index, document in enumerate(documents):
@@ -1917,6 +2006,24 @@ class RAGPipeline:
         # material.  One reranked alternative is retained as a safety net:
         # the selector may have missed a directly responsive document.
         # Explicit counts/lists can still use all five distinct sources.
+        exact = next(
+            (
+                p["source_index"] for p in passages
+                if self._is_record_passage(p)
+                and self._matches_record_question(question, p.get("source_question"))
+            ),
+            None,
+        )
+        if exact is not None and exact != primary:
+            # Fix 5: a record asking the user's own question is the main
+            # evidence; the selector's choice comes second.
+            print(
+                f"[RAG SELECT] Record {exact} asks the same question; "
+                f"placed before {primary}",
+                flush=True,
+            )
+            supporting = [primary] + [i for i in supporting if i != exact]
+            primary = exact
         chosen = [primary]
         if multi:
             chosen.extend(supporting[:self.MAX_PASSAGES - 1])
@@ -1957,12 +2064,16 @@ class RAGPipeline:
             # prefer one from a different school than the main record.
             records = [i for i in supporting if self._is_record_passage(by_index[i])]
             main_school = self._record_school(by_index[primary])
+            asked = self._question_keys(question)
             record = next(
                 (
                     i for i in records
                     if main_school
                     and self._record_school(by_index[i])
                     and self._record_school(by_index[i]) != main_school
+                    # Only a record asking about the same thing, not e.g. a
+                    # Shafi'i answer about entering the kitchen.
+                    and len(asked & self._question_keys(by_index[i].get("source_question"))) >= 2
                 ),
                 records[0] if records else None,
             )
@@ -3467,6 +3578,7 @@ class RAGPipeline:
         )
         start = time.perf_counter()
         madhhab_policy = self._madhhab_policy_active(madhhab, general_question)
+        exact_records = self._exact_question_records(retrieval_query, documents)
         documents = await rag_reranker.rerank(
             retrieval_query,
             documents,
@@ -3479,6 +3591,23 @@ class RAGPipeline:
             ),
         )
         documents = self._prioritize_direct_evidence(retrieval_query, documents)
+        if exact_records:
+            # Fix 5: the reranker can rank a record asking exactly the
+            # user's question below the top 12 (rank 14 for "Does bleeding
+            # break wudu?"). Keep it and put it first.
+            ranked_ids = [str(d.get("id") or "") for d in documents]
+            for document in exact_records:
+                doc_id = str(document.get("id") or "")
+                where = (
+                    f"rank {ranked_ids.index(doc_id) + 1}"
+                    if doc_id in ranked_ids else "below the cut"
+                )
+                print(
+                    f"[RAG EXACT] Record asks the same question ({where}): "
+                    f"{doc_id}",
+                    flush=True,
+                )
+            documents = self._promote_documents(documents, exact_records)
         if madhhab_policy:
             documents = self._prioritize_selected_madhhab(
                 self._reserve_selected_madhhab(
