@@ -2988,6 +2988,11 @@ class RAGPipeline:
     def _scope_words(cls, text):
         words = set()
         for word in re.findall(r"[a-z]+", str(text or "").casefold()):
+            # "menses" in the claim and "menstruating" in the record are
+            # the same word, not a detail the claim added.
+            if word in cls.QUESTION_SYNONYMS:
+                words.add(cls.QUESTION_SYNONYMS[word])
+                continue
             word = cls.TERM_VARIANTS.get(word, word)
             if len(word) < 4 or word in cls.SCOPE_STOPWORDS:
                 continue
