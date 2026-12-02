@@ -245,18 +245,15 @@ class RAGPipeline:
         return "[" + ", ".join(parts) + "]"
     @staticmethod
     def _display_record_citation(document):
-        """Short user-facing reference for a fatwa record: the source
-        name and the record's book references (no title, record ID,
-        link or madhhab)."""
+        """Short user-facing reference for a fatwa record: only the
+        record's book references, labelled "Sources" (no source name,
+        title, record ID, link or madhhab)."""
         metadata = document.get("metadata") or {}
         def clean(value):
             return " ".join(
                 str(value or "").replace("[", "(").replace("]", ")").split()
             )
-        name = re.sub(
-            r"\s*[-\u2013\u2014]\s*batch\s*\d+\s*$", "",
-            clean(metadata.get("source_name")), flags=re.I,
-        ) or "Unknown source"
+        name = "Sources"
         try:
             books = record_references.get(
                 metadata.get("source_id"), metadata.get("record_id")
@@ -4157,8 +4154,8 @@ class RAGPipeline:
                 if not self._is_record_passage(claim)
             )
         )
-        # Fatwa Q&A sources (SeekersGuidance etc.) are shown only as a short
-        # reference (source name and title); the full citation with record
+        # Fatwa Q&A sources (SeekersGuidance etc.) are shown only as their
+        # book references under "Sources"; the full citation with record
         # ID and link stays in the server log for review.
         citations += [
             citation

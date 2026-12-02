@@ -454,7 +454,8 @@ async function openConversation(id) {
 
 // The answer ends with reference lines such as
 // "[Sahih al-Bukhari, Volume 8, Book 73, Hadith 137]",
-// "[SeekersGuidance — Book one; Book two]" or "[SeekersGuidance]".
+// "[Sources — Book one; Book two]" or "[Sources]".
+// All of them are shown behind one "Sources" link.
 const HADITH_REF = /^\[(.+?), Volume (\d+), Book (\d+), Hadith (\d+)(?:,[^\]]*)?\]$/;
 const RECORD_REF = /^\[([^\]\u2014]+?) \u2014 (.+)\]$/;
 const NAMED_REF = /^\[([^\],:\u2014]+)\]$/;
@@ -493,19 +494,24 @@ function closeReference() {
   $("refOverlay").hidden = true;
 }
 
-function openReference(ref) {
-  $("refTitle").textContent = ref.source;
-  $("refSub").textContent = "";
-  $("refBody").textContent = "";
-
-  if (ref.kind === "hadith") {
-    $("refBody").textContent =
-      `${ref.source}, Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`;
-  } else if (ref.books.length) {
-    $("refSub").textContent = "References";
-    $("refBody").textContent = ref.books.map((b) => `• ${b}`).join("\n");
+function referenceItems(refs) {
+  const items = [];
+  for (const ref of refs.filter((r) => r.kind === "hadith")) {
+    items.push(`${ref.source}, Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`);
   }
+  for (const ref of refs.filter((r) => r.kind !== "hadith")) {
+    items.push(...ref.books);
+  }
+  return [...new Set(items)];
+}
 
+function openReference(refs) {
+  const items = referenceItems(refs);
+  $("refTitle").textContent = "Sources";
+  $("refSub").textContent = "";
+  $("refBody").textContent = items.length
+    ? items.map((item) => `• ${item}`).join("\n")
+    : "Reference details are not available for this answer.";
   $("refOverlay").hidden = false;
 }
 
@@ -526,14 +532,12 @@ function addMessage(role, content, messageId, createdAt, extraMeta) {
     if (refs.length) {
       const row = document.createElement("div");
       row.className = "refs";
-      for (const ref of refs) {
-        const link = document.createElement("button");
-        link.type = "button";
-        link.className = "ref-link";
-        link.textContent = ref.label;
-        link.onclick = () => openReference(ref);
-        row.append(link);
-      }
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "ref-link";
+      link.textContent = "📖 Sources";
+      link.onclick = () => openReference(refs);
+      row.append(link);
       bubble.append(row);
     }
   } else {
