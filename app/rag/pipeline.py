@@ -3098,6 +3098,30 @@ class RAGPipeline:
         return ordered
 
     @classmethod
+    def _reserve_selected_madhhab(cls, documents, madhhab, limit, reserve=4):
+        """Keep the normal top `limit`, but swap in up to `reserve` records
+        of the selected school that ranked below it, replacing the
+        lowest-ranked records of other kinds."""
+        top = list(documents[:limit])
+        extra = [
+            d for d in documents[limit:]
+            if cls._metadata_school(d) == madhhab
+        ][:reserve]
+        for document in extra:
+            for position in range(len(top) - 1, -1, -1):
+                if cls._metadata_school(top[position]) != madhhab:
+                    del top[position]
+                    top.append(document)
+                    break
+        if extra:
+            print(
+                f"[RAG MADHHAB] Kept {len(extra)} {madhhab} record(s) "
+                f"ranked below {limit}",
+                flush=True,
+            )
+        return top
+
+    @classmethod
     def _apply_madhhab_policy(cls, claims, madhhab):
         """With a madhhab selected: if any claim gives the selected
         school's position, drop claims that give another school's
@@ -3135,6 +3159,84 @@ class RAGPipeline:
             )
             return neutral + other, True
         return claims, False
+
+    CONDITION_MARKER = re.compile(
+        r"\b(?:minimum|maximum|at least|at most|only if|only when|only valid|"
+        r"only whil(?:e|st)|unless|provided|as long as|more than|less than|"
+        r"or more|or less|beyond|except|condition)\b",
+        re.I,
+    )
+    QUERY_STOPWORDS = frozenset({
+        "what", "when", "where", "which", "while", "does", "should", "would",
+        "could", "have", "there", "their", "about", "with", "from", "that",
+        "this", "into", "allowed", "permissible", "permitted", "islam",
+    })
+    MAX_ADDED_CONDITIONS = 2
+
+    def _missing_condition_claims(
+        self, question, raw_claims, passages, evidence_catalog,
+        primary_record_id,
+    ):
+        """Fatwa records: add, word for word, up to 2 condition sentences
+        (minimum, only if, unless, ...) from the main record that the model
+        left out. They are checked by the verifier and audit like any other
+        claim. No new information is written."""
+        primary = next(
+            (
+                p for p in passages
+                if str(p["document"].get("id") or "") == primary_record_id
+            ),
+            None,
+        )
+        if primary is None or not evidence_catalog:
+            return []
+        index = primary["source_index"]
+        topics = {
+            word[:5] for word in re.findall(r"[a-z]+", str(question).casefold())
+            if len(word) >= 4 and word not in self.QUERY_STOPWORDS
+        }
+        if not topics:
+            return []
+        used_ids = {
+            item.get("evidence_id") for item in raw_claims
+            if isinstance(item, dict)
+        }
+        claim_keys = [
+            self._normalize_text(str(item.get("text") or ""))
+            for item in raw_claims if isinstance(item, dict)
+        ]
+        added = []
+        for evidence_id, entry in evidence_catalog.items():
+            if entry[0] != index or evidence_id in used_ids:
+                continue
+            span = " ".join(str(entry[1]).split())
+            if not self.CONDITION_MARKER.search(span):
+                continue
+            span_words = {
+                word[:5] for word in re.findall(r"[a-z]+", span.casefold())
+            }
+            if not topics & span_words:
+                continue
+            key = self._normalize_text(span)
+            if any(
+                key in other or other in key
+                or SequenceMatcher(None, key, other).ratio() >= 0.8
+                for other in claim_keys if other
+            ):
+                continue
+            added.append({
+                "text": span,
+                "source_index": index,
+                "evidence_id": evidence_id,
+            })
+            print(
+                f"[RAG CONDITION] Added condition from main record "
+                f"({evidence_id}): {self._preview(span, 160)}",
+                flush=True,
+            )
+            if len(added) >= self.MAX_ADDED_CONDITIONS:
+                break
+        return added
 
     @classmethod
     def _record_madhhab(cls, claim):
@@ -3292,14 +3394,26 @@ class RAGPipeline:
             self.RETRIEVAL_LIMIT,
         )
         start = time.perf_counter()
+        madhhab_policy = self._madhhab_policy_active(madhhab, general_question)
         documents = await rag_reranker.rerank(
             retrieval_query,
             documents,
-            limit=self.EVIDENCE_CANDIDATE_POOL,
+            # With a madhhab selected, rank a wider pool so the selected
+            # school's record can be kept even if it ranks below 12.
+            limit=(
+                self.EVIDENCE_CANDIDATE_POOL * 2
+                if madhhab_policy
+                else self.EVIDENCE_CANDIDATE_POOL
+            ),
         )
         documents = self._prioritize_direct_evidence(retrieval_query, documents)
-        if self._madhhab_policy_active(madhhab, general_question):
-            documents = self._prioritize_selected_madhhab(documents, madhhab)
+        if madhhab_policy:
+            documents = self._prioritize_selected_madhhab(
+                self._reserve_selected_madhhab(
+                    documents, madhhab, self.EVIDENCE_CANDIDATE_POOL
+                ),
+                madhhab,
+            )
         if definition_topic:
             prepared = self._prepare_passages(documents)
             generic = [
@@ -3670,6 +3784,11 @@ class RAGPipeline:
                             flush=True,
                         )
                         claim["source_index"] = actual_index
+        if record_mode and primary_record_id and isinstance(raw_claims, list):
+            raw_claims = raw_claims + self._missing_condition_claims(
+                retrieval_query, raw_claims, passages,
+                evidence_catalog, primary_record_id,
+            )
         verified_claims = self._validate_claims(
             raw_claims,
             passages,
