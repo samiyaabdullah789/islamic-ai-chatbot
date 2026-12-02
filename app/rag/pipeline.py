@@ -635,6 +635,7 @@ class RAGPipeline:
         "bleeding": "bleed", "bleed": "bleed", "blood": "bleed",
         "travel": "travel", "travels": "travel", "travelling": "travel",
         "traveling": "travel", "traveller": "travel", "traveler": "travel",
+        "travellers": "travel", "travelers": "travel",
         "journey": "travel", "trip": "travel",
         "shorten": "shorten", "shortening": "shorten", "qasr": "shorten",
     }
@@ -669,14 +670,18 @@ class RAGPipeline:
     @classmethod
     def _matches_record_question(cls, question, source_question):
         """True when the record's own question asks what the user asked:
-        at most one user word missing, at most one extra word."""
+        at most one extra word, and every user word present (one may be
+        missing only when the user's question has 4 or more words).
+        "When should I start shortening my prayers?" is not the same
+        question as "Can I shorten my prayers when travelling?"."""
         asked = cls._question_keys(question)
         theirs = cls._question_keys(source_question)
         if len(asked) < 2 or not theirs:
             return False
         shared = asked & theirs
+        missing_allowed = 1 if len(asked) >= 4 else 0
         return (
-            len(shared) >= max(2, len(asked) - 1)
+            len(asked - shared) <= missing_allowed
             and len(theirs - asked) <= 1
         )
 
@@ -2006,32 +2011,6 @@ class RAGPipeline:
         # material.  One reranked alternative is retained as a safety net:
         # the selector may have missed a directly responsive document.
         # Explicit counts/lists can still use all five distinct sources.
-        by_index_all = {p["source_index"]: p for p in passages}
-        primary_matches = (
-            primary in by_index_all
-            and self._is_record_passage(by_index_all[primary])
-            and self._matches_record_question(
-                question, by_index_all[primary].get("source_question")
-            )
-        )
-        exact = None if primary_matches else next(
-            (
-                p["source_index"] for p in passages
-                if self._is_record_passage(p)
-                and self._matches_record_question(question, p.get("source_question"))
-            ),
-            None,
-        )
-        if exact is not None and exact != primary:
-            # Fix 5: a record asking the user's own question is the main
-            # evidence; the selector's choice comes second.
-            print(
-                f"[RAG SELECT] Record {exact} asks the same question; "
-                f"placed before {primary}",
-                flush=True,
-            )
-            supporting = [primary] + [i for i in supporting if i != exact]
-            primary = exact
         chosen = [primary]
         if multi:
             chosen.extend(supporting[:self.MAX_PASSAGES - 1])
