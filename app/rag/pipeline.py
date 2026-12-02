@@ -372,6 +372,252 @@ class RAGPipeline:
                 for word in words
             )
         )
+    # Phase 2 (Urdu): words the rewrite model mistranslated, e.g.
+    # "taaqatwar" (strong) became "afflicted with a disease". Only the
+    # entries found in a question are added to the rewrite prompt.
+    QUERY_GLOSSARY_ROMAN = {
+        "taaqatwar": "strong", "taqatwar": "strong", "taakatwar": "strong",
+        "takatwar": "strong", "taqatwer": "strong", "kamzor": "weak",
+        "ghussa": "anger", "gussa": "anger", "ghusse": "anger", "gusse": "anger",
+        "ghussa ho": "become angry", "pasand": "like, love, wish for",
+        "pasand karna": "to love / wish for (something for someone)",
+        "bhai": "brother", "behen": "sister", "bahen": "sister",
+        "walidain": "parents", "waldain": "parents", "waliden": "parents",
+        "maa": "mother", "ammi": "mother", "baap": "father", "abbu": "father",
+        "walid": "father", "biwi": "wife", "shohar": "husband", "shauhar": "husband",
+        "bache": "children", "bachay": "children", "bachon": "children",
+        "rishtedar": "relatives", "rishtedaron": "relatives",
+        "parosi": "neighbour", "padosi": "neighbour", "hamsaya": "neighbour",
+        "sach": "truth", "jhoot": "lie", "jhooth": "lie",
+        "inaam": "reward", "inam": "reward", "sawab": "reward (thawab)",
+        "ajr": "reward", "gunah": "sin", "gunaah": "sin", "kabeera": "major sin",
+        "namaz": "prayer (salah)", "namaaz": "prayer (salah)",
+        "roza": "fast", "roze": "fast", "rozay": "fast", "rozah": "fast",
+        "wuzu": "wudu (ablution)", "wazu": "wudu (ablution)", "wudu": "wudu (ablution)",
+        "ghusl": "ghusl (ritual bath)", "tayammum": "tayammum",
+        "haiz": "menstruation (menses)", "haez": "menstruation (menses)",
+        "mahwari": "menstruation (menses)", "nifas": "postnatal bleeding",
+        "napaki": "ritual impurity", "napak": "impure", "paak": "pure",
+        "khoon": "blood", "peshab": "urine", "qay": "vomit", "ulti": "vomit",
+        "balgham": "phlegm", "nakhun": "nails", "nakhoon": "nails",
+        "baal": "hair", "chotiyan": "braids", "bhool": "forget",
+        "bhool kar": "forgetfully", "jaan bujh kar": "intentionally",
+        "khana": "eat / food", "khane": "eat / food", "peena": "drink", "pee": "drink",
+        "toot": "break (invalidate)", "tootna": "break (invalidate)",
+        "toot jata": "break (invalidate)", "qaza": "make up (a missed act)",
+        "safar": "travel", "musafir": "traveller", "qasr": "shorten (prayer)",
+        "jumma": "Friday prayer", "jummah": "Friday prayer", "juma": "Friday prayer",
+        "lambi": "long", "choti": "short", "chhoti": "short",
+        "zakat": "zakat", "zakaat": "zakat", "sadqa": "charity (sadaqa)",
+        "sadqah": "charity (sadaqa)", "ghair muslim": "non-Muslim",
+        "gair muslim": "non-Muslim", "ghareeb": "poor", "gharib": "poor",
+        "maal": "wealth", "saal": "year", "talaq": "divorce", "talaaq": "divorce",
+        "nikah": "marriage contract (nikah)", "shadi": "marriage",
+        "tilawat": "recitation", "chhoo": "touch", "choo": "touch",
+        "chhoona": "touch", "tarjuma": "translation", "tarjume": "translation",
+        "jaiz": "permissible", "najaiz": "impermissible", "makruh": "disliked (makruh)",
+        "farz": "obligatory (fard)", "wajib": "wajib", "sunnat": "sunnah", "nafl": "voluntary (nafl)",
+        "arkan": "pillars", "rukn": "pillar", "niyat": "intention", "niyyat": "intention",
+        "naseehat": "advice", "nasihat": "advice", "hadees": "hadith",
+        "nabi": "the Prophet", "rasool": "the Messenger", "huzoor": "the Prophet",
+        "jannat": "Paradise", "jahannam": "Hell", "dozakh": "Hell", "darwaza": "gate",
+        "dua": "supplication (dua)", "tauba": "repentance", "sabr": "patience",
+        "shukr": "gratitude", "sulook": "treatment", "haqdar": "deserving",
+        "asal": "truly, real", "mutabiq": "according to", "momin": "believer",
+        "kafir": "disbeliever", "shak": "doubt", "dobara": "again (repeat)",
+        "chhor": "miss / leave", "chhorna": "miss / leave", "kaam": "work",
+        "sheher": "city", "shehar": "city", "imtehan": "exam",
+        "hawai jahaz": "airplane", "jahaz": "airplane", "masjid": "mosque",
+        "aurat": "woman", "aurton": "women", "mard": "man",
+    }
+    QUERY_GLOSSARY_URDU = {
+        "طاقتور": "strong", "کمزور": "weak", "غصہ": "anger", "غصے": "anger",
+        "پسند": "like, love, wish for", "بھائی": "brother", "بہن": "sister",
+        "والدین": "parents", "ماں": "mother", "باپ": "father", "سچ": "truth",
+        "جھوٹ": "lie", "انعام": "reward", "ثواب": "reward (thawab)", "اجر": "reward",
+        "گناہ": "sin", "نماز": "prayer (salah)", "روزہ": "fast", "روزے": "fast",
+        "روزوں": "fasts", "وضو": "wudu (ablution)", "غسل": "ghusl (ritual bath)",
+        "حیض": "menstruation (menses)", "خون": "blood", "بلغم": "phlegm",
+        "ناخن": "nails", "بھول": "forget", "قضا": "make up (a missed act)",
+        "سفر": "travel", "قصر": "shorten (prayer)", "جمعہ": "Friday prayer",
+        "زکوٰۃ": "zakat", "زکوۃ": "zakat", "زکات": "zakat", "صدقہ": "charity (sadaqa)",
+        "غیر مسلم": "non-Muslim", "طلاق": "divorce", "نکاح": "marriage contract (nikah)",
+        "قرآن": "Quran", "ترجمہ": "translation", "ترجمے": "translation",
+        "چھو": "touch", "جائز": "permissible", "ناجائز": "impermissible",
+        "فرض": "obligatory (fard)", "واجب": "wajib", "سنت": "sunnah",
+        "ارکان": "pillars", "بنیاد": "foundation", "نیت": "intention",
+        "نصیحت": "advice", "نبی": "the Prophet", "جنت": "Paradise",
+        "سلوک": "treatment", "حقدار": "deserving", "شک": "doubt",
+        "دوبارہ": "again (repeat)", "ہوائی جہاز": "airplane", "امام": "imam",
+        "لمبی": "long", "چھوٹی": "short", "عورت": "woman", "مسجد": "mosque",
+    }
+
+    @classmethod
+    def _query_glossary_hints(cls, question):
+        """Glossary lines for the words of this question only."""
+        text = str(question or "")
+        hints = []
+        if re.search(r"[؀-ۿ]", text):
+            for word, meaning in cls.QUERY_GLOSSARY_URDU.items():
+                if word in text:
+                    hints.append(f"{word} = {meaning}")
+        else:
+            words = re.findall(r"[a-z']+", text.casefold())
+            joined = " " + " ".join(words) + " "
+            for word, meaning in cls.QUERY_GLOSSARY_ROMAN.items():
+                if f" {word} " in joined:
+                    hints.append(f"{word} = {meaning}")
+        return list(dict.fromkeys(hints))[:20]
+
+    # Phase 2 (Urdu): terms the answer translation must render correctly.
+    # (English pattern, Roman Urdu word, Urdu word, accepted Roman Urdu,
+    #  accepted Urdu, must appear). Seen errors: "pilgrimage to the Ka'ba"
+    # -> "ka'ba ki pujan", "innocent soul" -> "بے گناہ جانور", "Hanafi"
+    # -> "ہانفی", "ablution" -> "ablaad".
+    TRANSLATION_TERMS = (
+        (r"\ballah\b", "Allah", "اللہ", r"\ballah\b", r"الل[ہّٰ]", True),
+        (r"\bprophet\b|\bmessenger\b|\bapostle\b", "Nabi ﷺ / Rasool", "نبی ﷺ / رسول",
+         r"\bnabi\b|\brasoo?l|\bpaighambar|\bpayghambar|\bhuzoo?r|ﷺ",
+         r"نبی|رسول|پیغمبر|حضور|ﷺ", True),
+        (r"\bpray(?:er|ers|ing)?\b|\bsalah\b|\bsalat\b", "namaz", "نماز",
+         r"\bnam(?:a|aa)z|\bsal(?:a|aa)h?t?\b|\bdua\b|\bibadat", r"نماز|صلا|دعا|عبادت", True),
+        (r"\bfast(?:s|ing|ed)?\b", "roza", "روزہ", r"\broz", r"روز", True),
+        (r"\bwudu\b|\bwudhu\b|\bablution\b", "wuzu", "وضو",
+         r"\bw[uo]z[uo]+\b|\bwudh?u\b|\bwazu\b", r"وضو", True),
+        (r"\bghusl\b", "ghusl", "غسل", r"\bghusl\b", r"غسل", True),
+        (r"\bzaka[th]\b|\balms\b", "zakat", "زکوٰۃ", r"\bzak(?:a|aa)[th]", r"زکو|زکا", True),
+        (r"\bhajj\b|\bpilgrimage\b", "Hajj", "حج", r"\bhaj+\b", r"حج", True),
+        (r"\bramadh?an\b", "Ramzan", "رمضان", r"\bram(?:a|aa)?[zd]h?(?:a|aa)n\b", r"رمضان", True),
+        (r"\bka.?a?ba\b", "Kaaba", "کعبہ", r"\bka.?a?ba", r"کعب", True),
+        (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", True),
+        (r"\bhanafi\b", "Hanafi", "حنفی", r"\bhanafi\b", r"حنفی", True),
+        (r"\bshafi.?i\b", "Shafi'i", "شافعی", r"\bshafi.?i\b", r"شافعی", True),
+        (r"\bmaliki\b", "Maliki", "مالکی", r"\bmaliki\b", r"مالکی", True),
+        (r"\bhanbali\b", "Hanbali", "حنبلی", r"\bhanbali\b", r"حنبلی", True),
+        # Hints only: the right word is given, a synonym is not rejected.
+        (r"\baccording to the \w+'?\w* school\b", "<name> madhhab ke mutabiq",
+         "<name> مذہب کے مطابق", "", "", False),
+        (r"\bforget\w*\b", "bhool kar", "بھول کر", "", "", False),
+        (r"\binvalidat\w*|\bbreaks?\b", "toot jata hai / batil ho jata hai",
+         "ٹوٹ جاتا ہے / باطل ہو جاتا ہے", "", "", False),
+        (r"\bworship\w*\b", "ibadat", "عبادت", "", "", False),
+        (r"\bparents?\b", "walidain", "والدین", "", "", False),
+        (r"\bsins?\b", "gunah", "گناہ", "", "", False),
+        (r"\bnon-?muslims?\b", "ghair muslim", "غیر مسلم", "", "", False),
+        (r"\breward\w*\b", "ajr / sawab", "اجر / ثواب", "", "", False),
+        (r"\bmenstruat\w*|\bmenses\b|\bperiod\b", "haiz", "حیض", "", "", False),
+        (r"\bpillars?\b", "arkan / sutoon", "ارکان / ستون", "", "", False),
+        (r"\bwitness\b", "gawahi", "گواہی", "", "", False),
+        (r"\btestify\w*|\btestimony\b", "gawahi dena", "گواہی دینا", "", "", False),
+        (r"\bquran\b|\bqur'an\b", "Quran", "قرآن", "", "", False),
+    )
+    # Hindi or wrong words a Roman Urdu answer must never contain.
+    TRANSLATION_BANNED_ROMAN = re.compile(
+        r"\b(?:sthaan|sthan|pujan|puja|pooja|poojan|bhagwan|ishwar|dharm|dharam|"
+        r"prarthana|upvas|upwas|paap|kshama|mandir|devta|shakti|sansar|jeevan|"
+        r"vishwas|gyan|prem|mutarjim|ablaad)\b",
+        re.I,
+    )
+    TRANSLATION_BANNED_URDU = re.compile(r"مترجم|پوجا|بھگوان")
+    # Words a translation must not add when the English does not say them.
+    TRANSLATION_INTRODUCED = (
+        (r"\banimals?\b|\bbeasts?\b|\bcreatures?\b", r"\bjaa?nwar", r"جانور"),
+        (r"\bdisease|\bill(?:ness)?\b|\bsick", r"\bbeemar|\bbimar|\bmarz\b", r"بیمار|مرض"),
+    )
+
+    @classmethod
+    def _translation_hints(cls, answer, language):
+        urdu = language == "urdu"
+        hints = []
+        for english, roman, script, *_ in cls.TRANSLATION_TERMS:
+            found = re.search(english, answer, re.I)
+            if found:
+                form = script if urdu else roman
+                if "<name>" in form:
+                    name = re.search(r"the (\S+) school", found.group(0), re.I)
+                    name = name.group(1) if name else ""
+                    if urdu:
+                        name = {"hanafi": "حنفی", "maliki": "مالکی", "hanbali": "حنبلی"}.get(
+                            name.casefold(), "شافعی" if name.casefold().startswith("shafi") else name)
+                    form = form.replace("<name>", name)
+                hints.append(f"{found.group(0)} = {form}")
+        return list(dict.fromkeys(hints))
+
+    @classmethod
+    def _translation_terms_problem(cls, answer, translated, language):
+        """Name the first meaning error found, or None."""
+        urdu = language == "urdu"
+        for english, roman, script, roman_ok, urdu_ok, required in cls.TRANSLATION_TERMS:
+            if not required or not re.search(english, answer, re.I):
+                continue
+            accepted = urdu_ok if urdu else roman_ok
+            if not re.search(accepted, translated, 0 if urdu else re.I):
+                return f"Translation dropped or changed '{script if urdu else roman}'"
+        banned = cls.TRANSLATION_BANNED_URDU if urdu else cls.TRANSLATION_BANNED_ROMAN
+        found = banned.search(translated)
+        if found:
+            return f"Translation used a wrong word '{found.group(0)}'"
+        for english, roman, script in cls.TRANSLATION_INTRODUCED:
+            if not re.search(english, answer, re.I) and re.search(
+                script if urdu else roman, translated, 0 if urdu else re.I
+            ):
+                return "Translation added a word the English does not say"
+        return None
+
+    @staticmethod
+    def _dedupe_sentences(text):
+        """Drop a sentence repeated word for word (two sources stating the
+        same thing can translate to the same sentence)."""
+        parts = re.split(r"(?<=[.!?۔])\s+", str(text).strip())
+        seen = set()
+        kept = []
+        for part in parts:
+            key = " ".join(re.findall(r"\w+", part.casefold()))
+            if key and key in seen:
+                continue
+            seen.add(key)
+            kept.append(part)
+        return " ".join(kept)
+
+    TRANSLATION_FALLBACK_NOTE = {
+        "roman_urdu": (
+            "\n\n(Note: Is jawab ka durust Roman Urdu tarjuma nahi ho saka, "
+            "is liye jawab English mein diya gaya hai.)"
+        ),
+        "urdu": (
+            "\n\n(نوٹ: اس جواب کا درست اردو ترجمہ نہیں ہو سکا، اس لیے جواب "
+            "انگریزی میں دیا گیا ہے۔)"
+        ),
+    }
+
+    # Madhhab names belong to fiqh answers. "What should a Muslim wish for
+    # his brother?" answered from a Hanafi article is not a Hanafi ruling.
+    YES_NO_QUESTION = re.compile(
+        r"^\s*(?:can|may|is|are|do|does|did|should|must|am|will|would|could|"
+        r"shall|has|have)\b",
+        re.I,
+    )
+    FIQH_QUESTION_WORDS = re.compile(
+        r"\b(?:ruling|rule|rulings|hukm|fatwa|wudu|wudhu|ablution|ghusl|"
+        r"tayammum|prayers?|salah|salat|namaz|fast|fasting|zaka[th]|hajj|umrah|"
+        r"nikah|marriage|divorce|talaq|iddah?|inheritance|menses|menstruat\w*|"
+        r"period|haid|hayd|impur\w*|najas\w*|qurbani|sacrifice|witr|tarawih|"
+        r"qasr|shorten\w*|travel\w*|mahr|nisab|purif\w*|halal|haram|valid|"
+        r"invalid\w*|permissib\w*|impermissib\w*|obligat\w*)\b",
+        re.I,
+    )
+    HOW_TO_QUESTION = re.compile(r"^\s*how\s+(?:do|should|can|to|does|must)\b", re.I)
+
+    @classmethod
+    def _is_fiqh_question(cls, question):
+        question = str(question or "")
+        return bool(
+            cls._is_ruling_question(question)
+            or cls.YES_NO_QUESTION.search(question)
+            or cls.HOW_TO_QUESTION.search(question)
+            or cls.FIQH_QUESTION_WORDS.search(question)
+        )
+
     @staticmethod
     def _detect_language(question):
         if re.search(r"[؀-ۿ]", question):
@@ -538,6 +784,11 @@ class RAGPipeline:
                         "Use conversation context only to "
                         "resolve unclear references. "
                         "Preserve meaning and Islamic terminology. "
+                        "Translate the question faithfully: if it asks what "
+                        "someone should do, wish or say, what the Prophet "
+                        "said or advised, or who or what something is, keep "
+                        "it that kind of question; do not turn it into a "
+                        "question about a 'ruling'. "
                         "Do not answer or add facts. "
                         "Output only the English query."
                     ),
@@ -550,6 +801,13 @@ class RAGPipeline:
                     ),
                 },
             ]
+            hints = self._query_glossary_hints(question)
+            if hints:
+                messages[0]["content"] += (
+                    " Word meanings for this question (use them): "
+                    + "; ".join(hints) + "."
+                )
+                print(f"[LANGUAGE] Glossary hints: {'; '.join(hints)}", flush=True)
         start = time.perf_counter()
         rewritten = await ollama_client.generate(
             messages,
@@ -2577,6 +2835,16 @@ class RAGPipeline:
             )
         if has_ruling_terms:
             strict_system += glossary
+        rules = (
+            " Do not add any opening or closing phrase of your own. "
+            "Use only Urdu words, never Hindi words (for example never "
+            "sthaan, pujan, puja, bhagwan, paap)."
+        )
+        hints = self._translation_hints(answer, language)
+        if hints:
+            rules += " Use exactly these words: " + "; ".join(hints) + "."
+        base_system += rules
+        strict_system += rules
         start = time.perf_counter()
         for attempt, system in enumerate((base_system, strict_system), start=1):
             messages = [
@@ -2587,7 +2855,7 @@ class RAGPipeline:
                 translated = await ollama_client.generate(messages, task="answer")
             except Exception as error:
                 print(f"[LANGUAGE] Translation failed: {error}", flush=True)
-                return answer
+                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
             translated = re.sub(
                 r"<think>.*?</think>", "", str(translated), flags=re.S | re.I
             ).strip()
@@ -2597,13 +2865,16 @@ class RAGPipeline:
             )
             if not translated or len(translated) > max(300, len(answer) * 4):
                 print("[LANGUAGE] Translation unusable; keeping verified English", flush=True)
-                return answer
+                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
+            translated = self._dedupe_sentences(translated)
             if not self._translation_matches(translated, language):
                 problem = f"Translation is not {language}"
             elif not self._legal_terms_preserved(answer, translated, language):
                 problem = "Translation changed or dropped a ruling term"
             else:
-                return translated
+                problem = self._translation_terms_problem(answer, translated, language)
+                if not problem:
+                    return translated
             if attempt == 1:
                 print(
                     f"[LANGUAGE] {problem}; retrying with a stricter prompt",
@@ -2615,7 +2886,7 @@ class RAGPipeline:
             "[LANGUAGE] Translation rejected; keeping verified English",
             flush=True,
         )
-        return answer
+        return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
     @staticmethod
     def _definition_topic(query):
         """Extract the subject of a short definition question, without fixed topics."""
@@ -3343,6 +3614,10 @@ class RAGPipeline:
             if re.match(r"^[\"\u201c\u2018'\u2026.]", span) or re.search(
                 r"[\"\u201d\u2019]\s*(?:\[[^\]]*\]|\([^)]*\))?\s*\.?$", span
             ):
+                continue
+            # A quotation that starts here but ends in a later sentence
+            # would be shown cut off ("it is mentioned: “Section: ...").
+            if span.count("\u201c") > span.count("\u201d") or span.count('"') % 2:
                 continue
             span_words = {
                 word[:5] for word in re.findall(r"[a-z]+", span.casefold())
@@ -4350,7 +4625,11 @@ class RAGPipeline:
                     if school not in order:
                         order.append(school)
                 kept_claims = sorted(kept_claims, key=lambda c: order.index(self._record_school(c)))
-                display_claims = self._attribute_madhhab(kept_claims, madhhab)
+                if self._is_fiqh_question(retrieval_query):
+                    display_claims = self._attribute_madhhab(kept_claims, madhhab)
+                else:
+                    print("[RAG MADHHAB] Not a fiqh question: school names not added", flush=True)
+                    display_claims = kept_claims
             else:
                 display_claims = kept_claims
             answer = self._assemble_answer(display_claims, question=retrieval_query)
