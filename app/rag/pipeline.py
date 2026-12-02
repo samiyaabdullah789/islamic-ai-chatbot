@@ -3259,7 +3259,10 @@ class RAGPipeline:
                 school for school, pattern in cls.SCHOOL_TEXT_PATTERNS.items()
                 if pattern.search(text)
             }
-            school = cls._metadata_school(claim.get("document"))
+            school = (
+                cls._metadata_school(claim.get("document"))
+                or cls._record_school(claim)
+            )
             if madhhab in named or (school == madhhab and not named):
                 selected.append(claim)
             elif named or (school and school != madhhab):
@@ -3382,7 +3385,7 @@ class RAGPipeline:
             r"Nur al-Idah|Shurunbulali|Tahtawi|Hidaya|Marghinani|Kasani|Bada.i|"
             r"Fatawa Hindiyya|Durr al-Mukhtar|Haskafi|Hadiyya al-.Ala.iyya)\b", re.I),
         "Shafi'i": re.compile(
-            r"\b(?:Minhaj al-Talibin|Mughni al-Muhtaj|Shirbini|Tuhfat al-Muhtaj|"
+            r"\b(?:Minhaj al-Talibin|Mughni al-Muhtaj|Shirbini|Tuhfat al-Muhtaj|Fath al-Mu.in|Malibari|Sharh al-Muhadhdhab|"
             r"Haytami|Nihayat al-Muhtaj|Ramli|Umdat al-Salik|Reliance of the Traveller)\b", re.I),
         "Maliki": re.compile(
             r"\b(?:Mukhtasar Khalil|Dardir|Dasuqi|Sharh al-Kabir|Risala|Ibn Abi Zayd)\b", re.I),
@@ -3409,9 +3412,18 @@ class RAGPipeline:
             return next(iter(named))
         if named:
             return None
+        # The record's reference list (from its JSON source) usually names
+        # the school's books even when the answer text does not.
+        metadata = (item.get("document") or {}).get("metadata") or item.get("metadata") or {}
+        try:
+            books = " ; ".join(record_references.get(
+                metadata.get("source_id"), metadata.get("record_id")
+            ))
+        except Exception:
+            books = ""
         cited = {
             name for name, pattern in cls.SCHOOL_BOOKS.items()
-            if pattern.search(text)
+            if pattern.search(text) or pattern.search(books)
         }
         return next(iter(cited)) if len(cited) == 1 else None
 
