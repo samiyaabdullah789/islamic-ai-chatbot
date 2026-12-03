@@ -477,7 +477,7 @@ class RAGPipeline:
     # -> "ہانفی", "ablution" -> "ablaad".
     TRANSLATION_TERMS = (
         (r"\ballah\b", "Allah", "اللہ", r"\ballah\b", r"الل[ہّٰ]", True),
-        (r"\bprophet\b|\bmessenger\b|\bapostle\b", "Nabi ﷺ / Rasool", "نبی ﷺ / رسول",
+        (r"\bprophet\b|\bmessenger\b|\bapostle\b", "Nabi ﷺ", "نبی ﷺ",
          r"\bnabi\b|\brasoo?l|\bpaighambar|\bpayghambar|\bhuzoo?r|ﷺ|\bprophet\b|\bmessenger\b",
          r"نبی|رسول|پیغمبر|حضور|ﷺ", True),
         (r"\bpray(?:er|ers|ing)?\b|\bsalah\b|\bsalat\b", "namaz", "نماز",
@@ -491,6 +491,10 @@ class RAGPipeline:
         (r"\bramadh?an\b", "Ramzan", "رمضان", r"\bram(?:a|aa)?[zd]h?(?:a|aa)n\b", r"رمضان", True),
         (r"\bka.?a?ba\b", "Kaaba", "کعبہ", r"\bka.?a?ba", r"کعب", True),
         (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", True),
+        (r"\bang(?:er|ry|rily)\b|\bwrath\b|\brage\b", "ghussa", "غصہ",
+         r"\bgh?us+[aeo]", r"غص", True),
+        (r"\bpatien(?:ce|t)\b", "sabr", "صبر", r"\bsab(?:a)?r", r"صبر", True),
+        (r"\bbrothers?\b", "bhai", "بھائی", r"\bbh?ai|\bbiradar|\bbhaiyon", r"بھائی|برادر", True),
         (r"\bhanafi\b", "Hanafi", "حنفی", r"\bhanafi\b", r"حنفی", True),
         (r"\bshafi.?i\b", "Shafi'i", "شافعی", r"\bshafi.?i\b", r"شافعی", True),
         (r"\bmaliki\b", "Maliki", "مالکی", r"\bmaliki\b", r"مالکی", True),
@@ -499,18 +503,24 @@ class RAGPipeline:
         (r"\baccording to the \w+'?\w* school\b", "<name> madhhab ke mutabiq",
          "<name> مذہب کے مطابق", "", "", False),
         (r"\bforget\w*\b", "bhool kar", "بھول کر", "", "", False),
-        (r"\binvalidat\w*|\bbreaks?\b", "toot jata hai / batil ho jata hai",
-         "ٹوٹ جاتا ہے / باطل ہو جاتا ہے", "", "", False),
+        (r"\binvalidat\w*|\bbreaks?\b", "toot jata hai",
+         "ٹوٹ جاتا ہے", "", "", False),
         (r"\bworship\w*\b", "ibadat", "عبادت", "", "", False),
         (r"\bparents?\b", "walidain", "والدین", "", "", False),
         (r"\bsins?\b", "gunah", "گناہ", "", "", False),
         (r"\bnon-?muslims?\b", "ghair muslim", "غیر مسلم", "", "", False),
-        (r"\breward\w*\b", "ajr / sawab", "اجر / ثواب", "", "", False),
+        (r"\breward\w*\b", "sawab", "ثواب", "", "", False),
         (r"\bmenstruat\w*|\bmenses\b|\bperiod\b", "haiz", "حیض", "", "", False),
-        (r"\bpillars?\b", "arkan / sutoon", "ارکان / ستون", "", "", False),
+        (r"\bpillars?\b", "arkan", "ارکان", "", "", False),
         (r"\bwitness\b", "gawahi", "گواہی", "", "", False),
         (r"\btestify\w*|\btestimony\b", "gawahi dena", "گواہی دینا", "", "", False),
         (r"\bquran\b|\bqur'an\b", "Quran", "قرآن", "", "", False),
+        (r"\bstrong\w*\b", "taaqatwar", "طاقتور", "", "", False),
+        (r"\bcontrols? himself\b|\bself-control\b", "khud par qaboo", "خود پر قابو", "", "", False),
+        (r"\bcharity\b", "sadqa", "صدقہ", "", "", False),
+        (r"\bmercy\b|\bmerciful\b", "rehmat", "رحمت", "", "", False),
+        (r"\bfaith\b|\bbelie(?:f|ve)\b", "imaan", "ایمان", "", "", False),
+        (r"\bhereafter\b", "aakhirat", "آخرت", "", "", False),
     )
     # Hindi or wrong words a Roman Urdu answer must never contain.
     TRANSLATION_BANNED_ROMAN = re.compile(
@@ -541,7 +551,9 @@ class RAGPipeline:
                         name = {"hanafi": "حنفی", "maliki": "مالکی", "hanbali": "حنبلی"}.get(
                             name.casefold(), "شافعی" if name.casefold().startswith("shafi") else name)
                     form = form.replace("<name>", name)
-                hints.append(f"{found.group(0)} = {form}")
+                if form.casefold() == found.group(0).casefold():
+                    continue
+                hints.append(f'"{found.group(0)}" -> {form}')
         return list(dict.fromkeys(hints))
 
     @classmethod
@@ -554,6 +566,15 @@ class RAGPipeline:
             accepted = urdu_ok if urdu else roman_ok
             if not re.search(accepted, translated, 0 if urdu else re.I):
                 return f"Translation dropped or changed '{script if urdu else roman}'"
+        foreign = cls.FOREIGN_SCRIPT.search(translated)
+        if foreign:
+            return f"Translation has letters of another script '{foreign.group(0)}'"
+        if cls.HINT_LEAK.search(translated):
+            return "Translation copied the word list"
+        if not urdu:
+            leftover = cls._english_leftover(answer, translated)
+            if leftover:
+                return f"Translation left an English word '{leftover}'"
         banned = cls.TRANSLATION_BANNED_URDU if urdu else cls.TRANSLATION_BANNED_ROMAN
         found = banned.search(translated)
         if found:
@@ -564,6 +585,54 @@ class RAGPipeline:
             ):
                 return "Translation added a word the English does not say"
         return None
+
+    # Seen: "побачень" (Cyrillic) inside an Urdu answer.
+    FOREIGN_SCRIPT = re.compile(
+        r"[\u0370-\u03FF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF"
+        r"\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]+"
+    )
+    # Seen: "Allah = Allah;", "Nabi ﷺ / Rasool" copied from the word list.
+    HINT_LEAK = re.compile(r"\S\s*(?:=|->|→)\s*\S|ﷺ\s*/\s*\w")
+    # English words a Roman Urdu answer may keep (Islamic terms, names).
+    ROMAN_KEEP_WORDS = frozenset({
+        "allah", "islam", "islamic", "muslim", "muslims", "quran", "hadith",
+        "hadees", "sunnah", "sunnat", "zakat", "zakah", "hajj", "umrah",
+        "ramadan", "ramzan", "kaaba", "wudu", "ghusl", "salah", "salat",
+        "namaz", "imam", "fiqh", "fatwa", "madhhab", "hanafi", "maliki",
+        "hanbali", "shafii", "wajib", "fard", "farz", "haram", "halal",
+        "makruh", "sahih", "bukhari", "muslim", "jannah", "jahannam",
+        "iman", "imaan", "taqwa", "sadaqah", "witr", "fajr", "zuhr", "asr",
+        "maghrib", "isha", "jumuah", "qibla", "masjid", "dua", "shaitan",
+        "tawaf", "ihram", "sharia", "shariah", "ummah", "sahabah", "nabi",
+        "rasool", "ibadat", "qaza", "allah's",
+    })
+    ENGLISH_SUFFIX = re.compile(r"(?:tion|tions|sion|ness|ment|ments|ful|fully|ously|ous|ity|ities|ible|ably|edly|ingly)$")
+
+    @classmethod
+    def _english_leftover(cls, answer, translated):
+        """An English word copied into Roman Urdu, e.g. "dutiful"."""
+        english_words = set(re.findall(r"\b[a-z][a-z']*", answer))  # lowercase only: names are capitalised
+        for word in re.findall(r"[A-Za-z']+", translated):
+            key = word.casefold().strip("'")
+            if len(key) < 5 or key in cls.ROMAN_KEEP_WORDS:
+                continue
+            if key in english_words and (
+                key in cls.ENGLISH_FUNCTION_WORDS or len(key) >= 6
+            ):
+                return word
+            # English word form even when the answer used another form
+            # ("dutifully" in English, "dutiful" in the translation).
+            if len(key) >= 6 and cls.ENGLISH_SUFFIX.search(key):
+                return word
+        return None
+
+    @staticmethod
+    def _strip_accents(text):
+        """"namāz nahīn Ramzān mīṁ" -> "namaz nahin Ramzan mim". Canonical
+        decomposition only, so ﷺ is kept as it is."""
+        text = unicodedata.normalize("NFD", str(text))
+        text = re.sub(r"[\u0300-\u036f]", "", text)
+        return unicodedata.normalize("NFC", text).replace("\u2019", "'").replace("\u2018", "'")
 
     @staticmethod
     def _dedupe_sentences(text):
@@ -2523,9 +2592,21 @@ class RAGPipeline:
 
         sentences = []
         seen = []
+        list_subjects = set()
         previous_intro = None
         for claim in RAGPipeline._deduplicate_claims(claims):
             text = claim["text"].strip().rstrip(",;:-/ ")
+            # Two sources giving the same whole list ("The five pillars of
+            # Islam are A, B, C..." twice, worded differently): keep one.
+            if list_requested and text.count(",") >= 3:
+                subject = re.match(
+                    r"^(.{3,80}?)\s+(?:are|is|include|includes)\b", text, re.I
+                )
+                if subject and not re.search(r"\bsaid\b", subject.group(1), re.I):
+                    subject_key = RAGPipeline._normalize_text(subject.group(1))
+                    if subject_key in list_subjects:
+                        continue
+                    list_subjects.add(subject_key)
             # "d) if one puts a finger ..." -> "If one puts a finger ..."
             unmarked = RAGPipeline.LIST_MARKER.sub("", text, count=1)
             if unmarked and unmarked != text:
@@ -2832,23 +2913,38 @@ class RAGPipeline:
         reason = str(result.get("problem") or "meaning changed")[:200]
         return f"Meaning check failed: {reason}"
 
-    async def _transliterate_to_roman(self, urdu_text):
+    # Urdu word -> Roman Urdu spelling, given to the transliteration step.
+    # Seen errors: "ghabz" for غصے, "namāz" with accent marks.
+    ROMAN_SPELLINGS = (
+        ("نماز", "namaz"), ("روزہ", "roza"), ("روزے", "roze"), ("وضو", "wuzu"),
+        ("زکوٰۃ", "zakat"), ("حج", "Hajj"), ("رمضان", "Ramzan"), ("کعبہ", "Kaaba"),
+        ("اللہ", "Allah"), ("نبی ﷺ", "Nabi ﷺ"), ("رسول", "Rasool"), ("حنفی", "Hanafi"),
+        ("غصہ", "ghussa"), ("غصے", "ghusse"), ("بھائی", "bhai"), ("طاقتور", "taaqatwar"),
+        ("ارکان", "arkan"), ("گواہی", "gawahi"), ("عبادت", "ibadat"), ("گناہ", "gunah"),
+        ("والدین", "walidain"), ("ثواب", "sawab"), ("صبر", "sabr"), ("ایمان", "imaan"),
+        ("ہے", "hai"), ("ہیں", "hain"), ("نہیں", "nahi"), ("میں", "mein"),
+        ("کے", "ke"), ("کی", "ki"), ("کا", "ka"), ("کو", "ko"), ("سے", "se"),
+        ("اور", "aur"), ("چاہیے", "chahiye"), ("فرمایا", "farmaya"), ("کرنا", "karna"),
+    )
+
+    async def _transliterate_to_roman(self, urdu_text, problem=None):
         """Urdu script -> Roman Urdu, letters only: the meaning was already
         fixed (and checked) in the Urdu translation step."""
+        spellings = ", ".join(f"{urdu} = {roman}" for urdu, roman in self.ROMAN_SPELLINGS)
+        system = (
+            "Write the given Urdu text in Roman Urdu: the same Urdu words in "
+            "plain English letters (a-z), as people in Pakistan type them on "
+            "WhatsApp. Never use accent marks or special letters (no a with "
+            "a line, no dots under letters): write namaz, not nam\u0101z. "
+            f"Use these spellings: {spellings}. "
+            "Do not translate into English, do not change, add or drop any "
+            "word, and do not copy this spelling list. Keep \ufdfa as it "
+            "is. Return only the Roman Urdu text."
+        )
+        if problem:
+            system += f" Your previous attempt was rejected: {problem}. Fix that."
         messages = [
-            {
-                "role": "system",
-                "content": (
-                    "Write the given Urdu text in Roman Urdu: the same Urdu "
-                    "words in Latin letters, as people in Pakistan type them "
-                    "(for example \u0646\u0645\u0627\u0632 = namaz, "
-                    "\u0631\u0648\u0632\u06c1 = roza, \u0648\u0636\u0648 = wuzu, "
-                    "\u062d\u0646\u0641\u06cc = Hanafi, \u0632\u06a9\u0648\u0670\u06c3 = zakat). "
-                    "Do not translate into English, do not change, add or "
-                    "drop any word. Keep \ufdfa as it is. Return only the "
-                    "Roman Urdu text."
-                ),
-            },
+            {"role": "system", "content": system},
             {"role": "user", "content": urdu_text},
         ]
         try:
@@ -2858,31 +2954,47 @@ class RAGPipeline:
         except Exception as error:
             print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
             return None
-        return re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
+        roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
+        return self._strip_accents(roman)
+
+    def _roman_problem(self, answer, roman):
+        if not self._translation_matches(roman, "roman_urdu"):
+            return "Transliteration is not roman_urdu"
+        if not self._legal_terms_preserved(answer, roman, "roman_urdu"):
+            return "Transliteration changed or dropped a ruling term"
+        return self._translation_terms_problem(answer, roman, "roman_urdu")
 
     async def _translate_verified_answer(self, answer, language, fallback=True):
-        """Translate; with fallback=False return None instead of English."""
+        """Translate; with fallback=False return None instead of English.
+
+        Roman Urdu with ROMAN_URDU_VIA_URDU: English -> Urdu (checked) ->
+        Roman letters (checked, one retry). The direct English -> Roman
+        Urdu route is used only when the Urdu translation itself failed;
+        a failed transliteration gives the English answer with a note,
+        because the direct route produced wrong meanings ("Allah ki surat").
+        """
         if language == "roman_urdu" and settings.ROMAN_URDU_VIA_URDU:
             urdu = await self._translate_verified_answer_once(answer, "urdu", fallback=False)
-            if urdu:
-                roman = await self._transliterate_to_roman(urdu)
-                if roman:
-                    roman = self._dedupe_sentences(roman)
-                    problem = None
-                    if not self._translation_matches(roman, "roman_urdu"):
-                        problem = "Transliteration is not roman_urdu"
-                    elif not self._legal_terms_preserved(answer, roman, "roman_urdu"):
-                        problem = "Transliteration changed or dropped a ruling term"
-                    else:
-                        problem = self._translation_terms_problem(answer, roman, "roman_urdu")
-                    if not problem:
-                        print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
-                        return roman
-                    print(
-                        f"[LANGUAGE] {problem}: {self._preview(roman, 300)}",
-                        flush=True,
-                    )
-            print("[LANGUAGE] Urdu-script route failed; translating directly", flush=True)
+            if not urdu:
+                print("[LANGUAGE] Urdu-script route failed; translating directly", flush=True)
+                return await self._translate_verified_answer_once(answer, language, fallback)
+            problem = None
+            for attempt in (1, 2):
+                roman = await self._transliterate_to_roman(urdu, problem)
+                if not roman:
+                    break
+                roman = self._dedupe_sentences(roman)
+                problem = self._roman_problem(answer, roman)
+                if not problem:
+                    print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
+                    return roman
+                print(
+                    f"[LANGUAGE] Transliteration attempt {attempt}: {problem}: "
+                    f"{self._preview(roman, 300)}",
+                    flush=True,
+                )
+            print("[LANGUAGE] Transliteration rejected; keeping verified English", flush=True)
+            return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
         return await self._translate_verified_answer_once(answer, language, fallback)
 
     async def _translate_verified_answer_once(self, answer, language, fallback=True):
@@ -2944,7 +3056,10 @@ class RAGPipeline:
         )
         hints = self._translation_hints(answer, language)
         if hints:
-            rules += " Use exactly these words: " + "; ".join(hints) + "."
+            rules += (
+                " Translate these English words this way (do not write this list "
+                "or any arrow in your answer): " + "; ".join(hints) + "."
+            )
         base_system += rules
         strict_system += rules
         start = time.perf_counter()
