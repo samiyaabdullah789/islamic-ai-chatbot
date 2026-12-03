@@ -1,3 +1,4 @@
+import asyncio
 import json
 from difflib import SequenceMatcher
 import math
@@ -2982,7 +2983,14 @@ class RAGPipeline:
             )
         except Exception as error:
             print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
-            return None
+            if not settings.TRANSLATION_MODEL:
+                return None
+            # e.g. TRANSLATION_MODEL is not installed: use the main model.
+            try:
+                roman = await ollama_client.generate(messages, task="answer")
+            except Exception as error:
+                print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
+                return None
         roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
         return self._strip_accents(roman)
 
@@ -3008,44 +3016,115 @@ class RAGPipeline:
             return "Transliteration changed or dropped a ruling term"
         return self._translation_terms_problem(answer, roman, "roman_urdu")
 
+    def _back_translation_score(self, answer, back):
+        """CrossEncoder score of (English answer, Urdu translated back)."""
+        load = getattr(rag_reranker, "_load_model", None)
+        if load is None:
+            return None
+        try:
+            return float(load().predict([(answer, back)])[0])
+        except Exception as error:
+            print(f"[INDICTRANS] Back-translation score failed: {error}", flush=True)
+            return None
+
+    async def _indictrans_urdu(self, answer):
+        """English -> Urdu with IndicTrans2, checked; None when rejected."""
+        from app.translation import indictrans
+
+        start = time.perf_counter()
+        try:
+            urdu = await asyncio.to_thread(indictrans.to_urdu, answer)
+        except Exception as error:
+            print(f"[INDICTRANS] Translation failed: {error}", flush=True)
+            return None
+        urdu = self._dedupe_sentences(urdu)
+        print(
+            f"[INDICTRANS] Urdu ({time.perf_counter() - start:.2f}s): "
+            f"{self._preview(urdu, 300)}",
+            flush=True,
+        )
+        if not self._translation_matches(urdu, "urdu"):
+            problem = "Translation is not urdu"
+        elif not self._legal_terms_preserved(answer, urdu, "urdu"):
+            problem = "Translation changed or dropped a ruling term"
+        else:
+            problem = self._translation_terms_problem(answer, urdu, "urdu")
+        if not problem:
+            try:
+                back = await asyncio.to_thread(indictrans.to_english, urdu)
+            except Exception as error:
+                back = None
+                print(f"[INDICTRANS] Back-translation failed: {error}", flush=True)
+            if back:
+                score = self._back_translation_score(answer, back)
+                print(
+                    f"[INDICTRANS] Back-translation (score={score}): "
+                    f"{self._preview(back, 300)}",
+                    flush=True,
+                )
+                if score is not None and score < settings.INDICTRANS_MIN_SCORE:
+                    problem = (
+                        f"Back-translation score {score:.3f} below "
+                        f"{settings.INDICTRANS_MIN_SCORE}"
+                    )
+        if problem:
+            print(f"[INDICTRANS] Rejected: {problem}", flush=True)
+            return None
+        return urdu
+
+    async def _roman_from_urdu(self, answer, urdu):
+        """Urdu script -> Roman Urdu letters (checked, one retry); None if rejected."""
+        print(f"[LANGUAGE] Urdu step accepted: {self._preview(urdu, 300)}", flush=True)
+        problem = None
+        for attempt in (1, 2):
+            roman = await self._transliterate_to_roman(urdu, problem)
+            if not roman:
+                break
+            roman, unknown = self._finish_roman(self._dedupe_sentences(roman))
+            if unknown:
+                problem = (
+                    "these words are still in Urdu script, write them in "
+                    "English letters: " + ", ".join(unknown)
+                )
+            else:
+                problem = self._roman_problem(answer, roman)
+            if not problem:
+                print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
+                return roman
+            print(
+                f"[LANGUAGE] Transliteration attempt {attempt}: {problem}: "
+                f"{self._preview(roman, 300)}",
+                flush=True,
+            )
+        print("[LANGUAGE] Transliteration rejected; keeping verified English", flush=True)
+        return None
+
     async def _translate_verified_answer(self, answer, language, fallback=True):
         """Translate; with fallback=False return None instead of English.
 
-        Roman Urdu with ROMAN_URDU_VIA_URDU: English -> Urdu (checked) ->
-        Roman letters (checked, one retry). The direct English -> Roman
-        Urdu route is used only when the Urdu translation itself failed;
-        a failed transliteration gives the English answer with a note,
-        because the direct route produced wrong meanings ("Allah ki surat").
+        URDU_TRANSLATOR=indictrans2: English -> Urdu with IndicTrans2
+        (checked, plus a back-translation check); Roman Urdu = that Urdu in
+        Roman letters. Any rejection shows the verified English answer.
+
+        Otherwise, Roman Urdu with ROMAN_URDU_VIA_URDU: English -> Urdu
+        (chat model, checked) -> Roman letters (checked, one retry). The
+        direct English -> Roman Urdu route is used only when the Urdu
+        translation itself failed.
         """
+        english = answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
+        if language in ("urdu", "roman_urdu") and settings.URDU_TRANSLATOR == "indictrans2":
+            urdu = await self._indictrans_urdu(answer)
+            if not urdu:
+                return english
+            if language == "urdu":
+                return urdu
+            return await self._roman_from_urdu(answer, urdu) or english
         if language == "roman_urdu" and settings.ROMAN_URDU_VIA_URDU:
             urdu = await self._translate_verified_answer_once(answer, "urdu", fallback=False)
             if not urdu:
                 print("[LANGUAGE] Urdu-script route failed; translating directly", flush=True)
                 return await self._translate_verified_answer_once(answer, language, fallback)
-            print(f"[LANGUAGE] Urdu step accepted: {self._preview(urdu, 300)}", flush=True)
-            problem = None
-            for attempt in (1, 2):
-                roman = await self._transliterate_to_roman(urdu, problem)
-                if not roman:
-                    break
-                roman, unknown = self._finish_roman(self._dedupe_sentences(roman))
-                if unknown:
-                    problem = (
-                        "these words are still in Urdu script, write them in "
-                        "English letters: " + ", ".join(unknown)
-                    )
-                else:
-                    problem = self._roman_problem(answer, roman)
-                if not problem:
-                    print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
-                    return roman
-                print(
-                    f"[LANGUAGE] Transliteration attempt {attempt}: {problem}: "
-                    f"{self._preview(roman, 300)}",
-                    flush=True,
-                )
-            print("[LANGUAGE] Transliteration rejected; keeping verified English", flush=True)
-            return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
+            return await self._roman_from_urdu(answer, urdu) or english
         return await self._translate_verified_answer_once(answer, language, fallback)
 
     async def _translate_verified_answer_once(self, answer, language, fallback=True):

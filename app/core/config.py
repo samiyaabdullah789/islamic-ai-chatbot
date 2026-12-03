@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     TRANSLATION_MODEL: str | None = None
     # Roman Urdu: translate to Urdu script first, then transliterate.
     ROMAN_URDU_VIA_URDU: bool = False
+    # "indictrans2": translate answers to Urdu with IndicTrans2 instead of
+    # the chat model (Roman Urdu = IndicTrans2 Urdu, then Roman letters).
+    URDU_TRANSLATOR: str | None = None
+    INDICTRANS_DEVICE: str = "cpu"
+    # Back-translation check: CrossEncoder score of (English answer,
+    # Urdu translated back to English); below this, English is shown.
+    INDICTRANS_MIN_SCORE: float = 0.5
 
     # Reranker: "keyword" or "cross_encoder"
     RERANKER: str = "keyword"
