@@ -493,6 +493,13 @@ class RAGPipeline:
         (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", True),
         (r"\bang(?:er|ry|rily)\b|\bwrath\b|\brage\b", "ghussa", "غصہ",
          r"\bgh?us+[aeo]", r"غص", True),
+        # Seen: "no God but Allah" -> "Allah ke siwa har koi barabar hai".
+        (r"\bno (?:god|deity)\b|\bnone (?:has the right to be )?worshipp?ed\b|\bnone is worthy of worship\b",
+         "koi mabood nahi", "کوئی معبود نہیں",
+         r"\bma'?a?b(?:oo|u)d|\bilah\b|\bkhuda|\bibaa?dat", r"معبود|الہ|خدا|عبادت", True),
+        # Seen: "wish for his brother" -> "وہی دعا کرے" (pray, not wish).
+        (r"\bwish(?:es|ed)? for\b", "pasand kare", "پسند کرے",
+         r"\bpasand|\bchah(?!iy)", r"پسند|چاہ(?!ی)", True),
         (r"\bpatien(?:ce|t)\b", "sabr", "صبر", r"\bsab(?:a)?r", r"صبر", True),
         (r"\bbrothers?\b", "bhai", "بھائی", r"\bbh?ai|\bbiradar|\bbhaiyon", r"بھائی|برادر", True),
         (r"\bhanafi\b", "Hanafi", "حنفی", r"\bhanafi\b", r"حنفی", True),
@@ -2925,6 +2932,11 @@ class RAGPipeline:
         ("ہے", "hai"), ("ہیں", "hain"), ("نہیں", "nahi"), ("میں", "mein"),
         ("کے", "ke"), ("کی", "ki"), ("کا", "ka"), ("کو", "ko"), ("سے", "se"),
         ("اور", "aur"), ("چاہیے", "chahiye"), ("فرمایا", "farmaya"), ("کرنا", "karna"),
+        ("دینا", "dena"), ("شامل", "shamil"), ("معبود", "mabood"), ("سوا", "siwa"),
+        ("کوئی", "koi"), ("پسند", "pasand"), ("کرے", "kare"), ("رکھنا", "rakhna"),
+        ("قائم", "qaim"), ("یہ", "yeh"), ("وہ", "woh"), ("جو", "jo"), ("پر", "par"),
+        ("لیے", "liye"), ("ہو", "ho"), ("گا", "ga"), ("گی", "gi"), ("تھا", "tha"),
+        ("ایک", "ek"), ("مسلمان", "musalman"), ("اسلام", "Islam"), ("پانچ", "paanch"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
@@ -2957,6 +2969,21 @@ class RAGPipeline:
         roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
         return self._strip_accents(roman)
 
+    @classmethod
+    def _finish_roman(cls, roman):
+        """Replace Urdu-script words left in a Roman Urdu text (seen: "zakaat
+        دینا ... شامل hain") with known spellings; return (text, unknown)."""
+        known = dict(cls.ROMAN_SPELLINGS)
+        unknown = []
+        def swap(match):
+            word = match.group(0)
+            if word in known:
+                return known[word]
+            unknown.append(word)
+            return word
+        text = re.sub(r"[\u0600-\u06FF\u0750-\u077F]+", swap, roman)
+        return text, list(dict.fromkeys(unknown))
+
     def _roman_problem(self, answer, roman):
         if not self._translation_matches(roman, "roman_urdu"):
             return "Transliteration is not roman_urdu"
@@ -2978,13 +3005,20 @@ class RAGPipeline:
             if not urdu:
                 print("[LANGUAGE] Urdu-script route failed; translating directly", flush=True)
                 return await self._translate_verified_answer_once(answer, language, fallback)
+            print(f"[LANGUAGE] Urdu step accepted: {self._preview(urdu, 300)}", flush=True)
             problem = None
             for attempt in (1, 2):
                 roman = await self._transliterate_to_roman(urdu, problem)
                 if not roman:
                     break
-                roman = self._dedupe_sentences(roman)
-                problem = self._roman_problem(answer, roman)
+                roman, unknown = self._finish_roman(self._dedupe_sentences(roman))
+                if unknown:
+                    problem = (
+                        "these words are still in Urdu script, write them in "
+                        "English letters: " + ", ".join(unknown)
+                    )
+                else:
+                    problem = self._roman_problem(answer, roman)
                 if not problem:
                     print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
                     return roman
