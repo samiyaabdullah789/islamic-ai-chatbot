@@ -3,7 +3,8 @@
 A dedicated translation model: it only translates, it does not add
 content the way a chat model does. Loaded on first use; the device is
 INDICTRANS_DEVICE ("cpu" by default, so the GPU keeps room for Ollama
-and the reranker). Install on the server: pip install IndicTransToolkit
+and the reranker). Needs: pip install sentencepiece sacremoses
+(IndicTransToolkit is used when installed, SimpleProcessor otherwise).
 """
 
 import re
@@ -19,11 +20,62 @@ _lock = threading.Lock()
 _loaded = {}
 
 
+class SimpleProcessor:
+    """Stand-in for IndicTransToolkit.IndicProcessor (its 1.1.x release
+    needs C++ build tools on Windows). Does what IndicTrans2 needs for
+    English <-> Urdu: Moses tokenisation of English, spaced punctuation
+    for Urdu, and the "<src_lang> <tgt_lang> " tags the model expects."""
+
+    URDU_PUNCT = re.compile(r'([\u06d4\u061f\u060c!?.,:;"()\[\]])')
+
+    def __init__(self, inference=True):
+        from sacremoses import MosesDetokenizer, MosesPunctNormalizer, MosesTokenizer
+
+        self._norm = MosesPunctNormalizer(lang="en")
+        self._tok = MosesTokenizer(lang="en")
+        self._detok = MosesDetokenizer(lang="en")
+
+    @staticmethod
+    def _clean(text):
+        text = str(text).replace("\u2019", "'").replace("\u2018", "'")
+        text = text.replace("\u201c", '"').replace("\u201d", '"')
+        return " ".join(text.split())
+
+    def preprocess_batch(self, sentences, src_lang, tgt_lang):
+        batch = []
+        for sentence in sentences:
+            text = self._clean(sentence)
+            if src_lang == "eng_Latn":
+                text = self._tok.tokenize(
+                    self._norm.normalize(text), escape=False, return_str=True
+                )
+            else:
+                text = " ".join(self.URDU_PUNCT.sub(r" \1 ", text).split())
+            batch.append(f"{src_lang} {tgt_lang} {text}")
+        return batch
+
+    def postprocess_batch(self, sentences, lang):
+        out = []
+        for sentence in sentences:
+            text = " ".join(str(sentence).split())
+            if lang == "eng_Latn":
+                text = self._detok.detokenize(text.split())
+            else:
+                text = re.sub(r"\s+([\u06d4\u061f\u060c!?.,:;)\]])", r"\1", text)
+                text = re.sub(r"([(\[])\s+", r"\1", text)
+            out.append(text)
+        return out
+
+
 def _processor_class():
     try:
         from IndicTransToolkit.processor import IndicProcessor
     except ImportError:
-        from IndicTransToolkit import IndicProcessor
+        try:
+            from IndicTransToolkit import IndicProcessor
+        except ImportError:
+            print("[INDICTRANS] IndicTransToolkit not installed; using SimpleProcessor", flush=True)
+            return SimpleProcessor
     return IndicProcessor
 
 
