@@ -7,6 +7,7 @@ import unicodedata
 from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
 from app.rag.record_references import record_references
+from app.core.config import settings
 from app.llm.client import OllamaRequestError, ollama_client
 from app.vector_store.chroma_store import chroma_store
 class RAGPipeline:
@@ -2831,7 +2832,60 @@ class RAGPipeline:
         reason = str(result.get("problem") or "meaning changed")[:200]
         return f"Meaning check failed: {reason}"
 
-    async def _translate_verified_answer(self, answer, language):
+    async def _transliterate_to_roman(self, urdu_text):
+        """Urdu script -> Roman Urdu, letters only: the meaning was already
+        fixed (and checked) in the Urdu translation step."""
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Write the given Urdu text in Roman Urdu: the same Urdu "
+                    "words in Latin letters, as people in Pakistan type them "
+                    "(for example \u0646\u0645\u0627\u0632 = namaz, "
+                    "\u0631\u0648\u0632\u06c1 = roza, \u0648\u0636\u0648 = wuzu, "
+                    "\u062d\u0646\u0641\u06cc = Hanafi, \u0632\u06a9\u0648\u0670\u06c3 = zakat). "
+                    "Do not translate into English, do not change, add or "
+                    "drop any word. Keep \ufdfa as it is. Return only the "
+                    "Roman Urdu text."
+                ),
+            },
+            {"role": "user", "content": urdu_text},
+        ]
+        try:
+            roman = await ollama_client.generate(
+                messages, task="answer", model=settings.TRANSLATION_MODEL or None
+            )
+        except Exception as error:
+            print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
+            return None
+        return re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
+
+    async def _translate_verified_answer(self, answer, language, fallback=True):
+        """Translate; with fallback=False return None instead of English."""
+        if language == "roman_urdu" and settings.ROMAN_URDU_VIA_URDU:
+            urdu = await self._translate_verified_answer_once(answer, "urdu", fallback=False)
+            if urdu:
+                roman = await self._transliterate_to_roman(urdu)
+                if roman:
+                    roman = self._dedupe_sentences(roman)
+                    problem = None
+                    if not self._translation_matches(roman, "roman_urdu"):
+                        problem = "Transliteration is not roman_urdu"
+                    elif not self._legal_terms_preserved(answer, roman, "roman_urdu"):
+                        problem = "Transliteration changed or dropped a ruling term"
+                    else:
+                        problem = self._translation_terms_problem(answer, roman, "roman_urdu")
+                    if not problem:
+                        print("[LANGUAGE] Roman Urdu via Urdu script: accepted", flush=True)
+                        return roman
+                    print(
+                        f"[LANGUAGE] {problem}: {self._preview(roman, 300)}",
+                        flush=True,
+                    )
+            print("[LANGUAGE] Urdu-script route failed; translating directly", flush=True)
+        return await self._translate_verified_answer_once(answer, language, fallback)
+
+    async def _translate_verified_answer_once(self, answer, language, fallback=True):
         """Translate only after evidence checks; never translate citations.
 
         The output language is checked. If the model returns English (or
@@ -2900,10 +2954,12 @@ class RAGPipeline:
                 {"role": "user", "content": answer},
             ]
             try:
-                translated = await ollama_client.generate(messages, task="answer")
+                translated = await ollama_client.generate(
+                    messages, task="answer", model=settings.TRANSLATION_MODEL or None
+                )
             except Exception as error:
                 print(f"[LANGUAGE] Translation failed: {error}", flush=True)
-                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
+                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
             translated = re.sub(
                 r"<think>.*?</think>", "", str(translated), flags=re.S | re.I
             ).strip()
@@ -2913,7 +2969,7 @@ class RAGPipeline:
             )
             if not translated or len(translated) > max(300, len(answer) * 4):
                 print("[LANGUAGE] Translation unusable; keeping verified English", flush=True)
-                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
+                return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
             translated = self._dedupe_sentences(translated)
             if not self._translation_matches(translated, language):
                 problem = f"Translation is not {language}"
@@ -2942,7 +2998,7 @@ class RAGPipeline:
             "[LANGUAGE] Translation rejected; keeping verified English",
             flush=True,
         )
-        return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "")
+        return answer + self.TRANSLATION_FALLBACK_NOTE.get(language, "") if fallback else None
     @staticmethod
     def _definition_topic(query):
         """Extract the subject of a short definition question, without fixed topics."""

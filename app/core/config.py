@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     # Embedding model
     EMBEDDING_MODEL: str = "nomic-embed-text"
 
+    # ChromaDB folder (relative to the project root, or absolute). A store
+    # built with another embedding model is kept in its own folder, e.g.
+    # CHROMA_DIR=chroma_data_bge_m3 with EMBEDDING_MODEL=bge-m3.
+    CHROMA_DIR: str = "chroma_data"
+
+    # Optional model used only to translate verified answers into Urdu /
+    # Roman Urdu (e.g. gemma3:4b). Empty = use LLM_MODEL.
+    TRANSLATION_MODEL: str | None = None
+    # Roman Urdu: translate to Urdu script first, then transliterate.
+    ROMAN_URDU_VIA_URDU: bool = False
+
     # Reranker: "keyword" or "cross_encoder"
     RERANKER: str = "keyword"
     RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"

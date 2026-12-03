@@ -33,24 +33,29 @@ class OllamaClient:
         messages: list[dict[str, str]],
         json_mode: bool = False,
         task: str = "answer",
+        model: str | None = None,
     ) -> str:
         if task not in self.TASK_OPTIONS:
             raise ValueError(f"Unsupported Ollama task: {task}")
         start = time.perf_counter()
         options = self.TASK_OPTIONS[task].copy()
         options["num_ctx"] = self.num_ctx
+        model = model or self.model
         payload = {
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "stream": False,
-            "think": False,
             "keep_alive": "30m",
             "options": options,
         }
+        # Only thinking models accept the "think" switch; others (gemma3)
+        # reject the request when it is sent.
+        if model.casefold().startswith(("qwen3", "deepseek-r1")):
+            payload["think"] = False
         if json_mode:
             payload["format"] = "json"
 
-        print(f"[OLLAMA] Model: {self.model}", flush=True)
+        print(f"[OLLAMA] Model: {model}", flush=True)
         print(f"[OLLAMA] Task: {task}", flush=True)
         print(f"[OLLAMA] Requested context: {self.num_ctx}", flush=True)
 
