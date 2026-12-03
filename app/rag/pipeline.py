@@ -496,7 +496,12 @@ class RAGPipeline:
         # Seen: "no God but Allah" -> "Allah ke siwa har koi barabar hai".
         (r"\bno (?:god|deity)\b|\bnone (?:has the right to be )?worshipp?ed\b|\bnone is worthy of worship\b",
          "koi mabood nahi", "کوئی معبود نہیں",
-         r"\bma'?a?b(?:oo|u)d|\bilah\b|\bkhuda|\bibaa?dat", r"معبود|الہ|خدا|عبادت", True),
+         r"\bma'?a?b(?:oo|u)d|\bilah\b|\bkhuda|\bibaa?dat|\bek hai|\bwahid",
+         r"معبود|الہ|خدا|عبادت|ایک ہے|واحد", True),
+        # "no God but Allah" must keep "but Allah" (seen: "koi mabood nahi" alone).
+        (r"\bbut allah\b|\bexcept allah\b", "Allah ke siwa", "اللہ کے سوا",
+         r"\bsiw?aa?y?e?\b|\bswaa?h?\b|\billa\b|\bmagar\b|\bsirf\b|\bbajuz\b|\bek hai|\bwahid",
+         r"سوا|الا|مگر|صرف|بجز|ایک ہے|واحد", True),
         # Seen: "wish for his brother" -> "وہی دعا کرے" (pray, not wish).
         (r"\bwish(?:es|ed)? for\b", "pasand kare", "پسند کرے",
          r"\bpasand|\bchah(?!iy)", r"پسند|چاہ(?!ی)", True),
@@ -3118,9 +3123,16 @@ class RAGPipeline:
                 {"role": "system", "content": system},
                 {"role": "user", "content": answer},
             ]
+            # Third attempt: the main model (qwen3), when a separate
+            # translation model is set. Seen: gemma3 wrote the same Russian
+            # word three times in a row.
+            model = settings.TRANSLATION_MODEL or None
+            if attempt == 3 and model:
+                model = None
+                print("[LANGUAGE] Third attempt with the main model", flush=True)
             try:
                 translated = await ollama_client.generate(
-                    messages, task="answer", model=settings.TRANSLATION_MODEL or None
+                    messages, task="answer", model=model
                 )
             except Exception as error:
                 print(f"[LANGUAGE] Translation failed: {error}", flush=True)
