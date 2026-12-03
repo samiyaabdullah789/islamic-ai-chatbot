@@ -490,9 +490,13 @@ class RAGPipeline:
         (r"\bhajj\b|\bpilgrimage\b", "Hajj", "حج", r"\bhaj+\b", r"حج", True),
         (r"\bramadh?an\b", "Ramzan", "رمضان", r"\bram(?:a|aa)?[zd]h?(?:a|aa)n\b", r"رمضان", True),
         (r"\bka.?a?ba\b", "Kaaba", "کعبہ", r"\bka.?a?ba", r"کعب", True),
-        (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", True),
+        (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", False),
         (r"\bang(?:er|ry|rily)\b|\bwrath\b|\brage\b", "ghussa", "غصہ",
-         r"\bgh?us+[aeo]", r"غص", True),
+         r"\bgh?us+[aeo]", r"غص", False),
+        # A negation must survive ("does not break" must not become "breaks").
+        (r"\bnot\b|n't\b|\bnever\b|\bnone\b|\bnor\b|\bno\b", "nahi", "نہیں",
+         r"\bnahi|\bnahin|\bna\b|\bnah\b|\bmat\b|\bkabhi\b|\bbaghair|\bbina\b|\bbe\b",
+         r"نہیں|نہ|مت|کبھی|بغیر|بنا|بے|غیر|کوئی|نا", True),
         # Seen: "no God but Allah" -> "Allah ke siwa har koi barabar hai".
         (r"\bno (?:god|deity)\b|\bnone (?:has the right to be )?worshipp?ed\b|\bnone is worthy of worship\b",
          "koi mabood nahi", "کوئی معبود نہیں",
@@ -504,9 +508,10 @@ class RAGPipeline:
          r"سوا|الا|مگر|صرف|بجز|ایک ہے|واحد", True),
         # Seen: "wish for his brother" -> "وہی دعا کرے" (pray, not wish).
         (r"\bwish(?:es|ed)? for\b", "pasand kare", "پسند کرے",
-         r"\bpasand|\bchah(?!iy)", r"پسند|چاہ(?!ی)", True),
-        (r"\bpatien(?:ce|t)\b", "sabr", "صبر", r"\bsab(?:a)?r", r"صبر", True),
-        (r"\bbrothers?\b", "bhai", "بھائی", r"\bbh?ai|\bbiradar|\bbhaiyon", r"بھائی|برادر", True),
+         r"\bpasand|\bchah(?!iy)|\btamann?a|\bkhwahish|\bkhuahish",
+         r"پسند|چاہ(?!ی)|تمنا|خواہش", False),
+        (r"\bpatien(?:ce|t)\b", "sabr", "صبر", r"\bsab(?:a)?r", r"صبر", False),
+        (r"\bbrothers?\b", "bhai", "بھائی", r"\bbh?ai|\bbiradar|\bbhaiyon", r"بھائی|برادر", False),
         (r"\bhanafi\b", "Hanafi", "حنفی", r"\bhanafi\b", r"حنفی", True),
         (r"\bshafi.?i\b", "Shafi'i", "شافعی", r"\bshafi.?i\b", r"شافعی", True),
         (r"\bmaliki\b", "Maliki", "مالکی", r"\bmaliki\b", r"مالکی", True),
@@ -3123,13 +3128,14 @@ class RAGPipeline:
                 {"role": "system", "content": system},
                 {"role": "user", "content": answer},
             ]
-            # Third attempt: the main model (qwen3), when a separate
-            # translation model is set. Seen: gemma3 wrote the same Russian
-            # word three times in a row.
-            model = settings.TRANSLATION_MODEL or None
-            if attempt == 3 and model:
-                model = None
-                print("[LANGUAGE] Third attempt with the main model", flush=True)
+            # Attempts 1-2: the main model (qwen3), which translated to Urdu
+            # correctly where gemma3 wrote Russian words or "سیراب" for
+            # Hajj. Attempt 3: TRANSLATION_MODEL (gemma3) as a second
+            # opinion. gemma3 still does the Urdu -> Roman letters step.
+            model = None
+            if attempt == 3 and settings.TRANSLATION_MODEL:
+                model = settings.TRANSLATION_MODEL
+                print("[LANGUAGE] Third attempt with the translation model", flush=True)
             try:
                 translated = await ollama_client.generate(
                     messages, task="answer", model=model
