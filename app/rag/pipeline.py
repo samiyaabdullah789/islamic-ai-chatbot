@@ -568,14 +568,21 @@ class RAGPipeline:
         """Name the first meaning error found, or None."""
         urdu = language == "urdu"
         for english, roman, script, roman_ok, urdu_ok, required in cls.TRANSLATION_TERMS:
-            if not required or not re.search(english, answer, re.I):
+            found = re.search(english, answer, re.I) if required else None
+            if not found:
                 continue
             accepted = urdu_ok if urdu else roman_ok
             if not re.search(accepted, translated, 0 if urdu else re.I):
-                return f"Translation dropped or changed '{script if urdu else roman}'"
+                return (
+                    f"Translation dropped or changed '{script if urdu else roman}' "
+                    f"(write '{script if urdu else roman}' for '{found.group(0)}')"
+                )
         foreign = cls.FOREIGN_SCRIPT.search(translated)
         if foreign:
-            return f"Translation has letters of another script '{foreign.group(0)}'"
+            return (
+                f"Translation has letters of another script '{foreign.group(0)}' "
+                "(use only Urdu words" + ("" if urdu else " in English letters") + ")"
+            )
         if cls.HINT_LEAK.search(translated):
             return "Translation copied the word list"
         if not urdu:
@@ -3097,7 +3104,16 @@ class RAGPipeline:
         base_system += rules
         strict_system += rules
         start = time.perf_counter()
-        for attempt, system in enumerate((base_system, strict_system), start=1):
+        # Three attempts: the second and third are told what was wrong
+        # (gemma3:4b often fixes a named word when told).
+        problem = None
+        for attempt in (1, 2, 3):
+            system = base_system if attempt == 1 else strict_system
+            if problem:
+                system += (
+                    f" Your previous translation was rejected: {problem}. "
+                    "Translate again and fix that."
+                )
             messages = [
                 {"role": "system", "content": system},
                 {"role": "user", "content": answer},
@@ -3136,7 +3152,7 @@ class RAGPipeline:
                 f"[LANGUAGE] Rejected translation: {self._preview(translated, 300)}",
                 flush=True,
             )
-            if attempt == 1:
+            if attempt < 3:
                 print(
                     f"[LANGUAGE] {problem}; retrying with a stricter prompt",
                     flush=True,
