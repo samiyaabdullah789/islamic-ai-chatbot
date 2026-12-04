@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # the chat model (Roman Urdu = IndicTrans2 Urdu, then Roman letters).
     URDU_TRANSLATOR: str | None = None
     INDICTRANS_DEVICE: str = "cpu"
+    # Python of the separate IndicTrans2 venv (transformers 4.x), e.g.
+    # venv_indictrans\Scripts\python.exe; relative to the project folder.
+    INDICTRANS_PYTHON: str | None = None
     # Back-translation check: CrossEncoder score of (English answer,
     # Urdu translated back to English); below this, English is shown.
     INDICTRANS_MIN_SCORE: float = 0.5

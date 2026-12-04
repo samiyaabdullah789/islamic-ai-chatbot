@@ -2,6 +2,7 @@
 # Virtual environment
 venv/
 .venv/
+venv_indictrans/
 
 # Environment variables
 .env
