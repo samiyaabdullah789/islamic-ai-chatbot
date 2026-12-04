@@ -79,10 +79,39 @@ def _processor_class():
     return IndicProcessor
 
 
+def _onnx_shim():
+    """IndicTrans2's configuration_indictrans.py imports transformers.onnx,
+    which transformers 5.x removed. Only an (unused) ONNX export class
+    needs it, so a stand-in module with empty classes is enough."""
+    try:
+        import transformers.onnx  # noqa: F401
+        return
+    except ImportError:
+        pass
+    import sys
+    import types
+
+    class _Stub:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    def _getattr(name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return type(name, (_Stub,), {})
+
+    for module_name in ("transformers.onnx", "transformers.onnx.utils"):
+        module = types.ModuleType(module_name)
+        module.__getattr__ = _getattr
+        sys.modules[module_name] = module
+    print("[INDICTRANS] transformers.onnx missing; using a stand-in", flush=True)
+
+
 def _load(name):
     with _lock:
         if name not in _loaded:
             start = time.perf_counter()
+            _onnx_shim()
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
             device = settings.INDICTRANS_DEVICE or "cpu"
