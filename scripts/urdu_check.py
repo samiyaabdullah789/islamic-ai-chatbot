@@ -25,7 +25,7 @@ RESULTS_DIR = BASE_DIR / "evals" / "results"
 
 
 def status_of(answer, language):
-    if answer in (rag_pipeline.MISSING_MESSAGE, rag_pipeline.INVALID_MESSAGE):
+    if answer.strip() in rag_pipeline.REFUSAL_MESSAGES:
         return "REFUSED"
     notes = rag_pipeline.TRANSLATION_FALLBACK_NOTE.values()
     if any(note.strip() in answer for note in notes):

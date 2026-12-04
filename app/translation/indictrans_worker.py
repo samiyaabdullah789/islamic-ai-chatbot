@@ -294,16 +294,27 @@ def fix_urdu(text):
 # Wrong words that are real Urdu words elsewhere, so fixed only when the
 # English sentence has the term. Seen: zakat -> زرخیزی (fertility),
 # "make up the fast" -> میک اپ.
+# (English has, English must not have, wrong Urdu, right Urdu).
+# Seen: "five obligatory prayers" -> "پانچ دعائیں واجب" (prayers became
+# supplications, fard became wajib).
+NO_DUA = re.compile(r"\bsupplicat|\bdu.?as?\b|\binvocation", re.I)
+NO_WAJIB = re.compile(r"\bwajib\b|\bnecessary\b|\boperationally\b", re.I)
 CONTEXT_FIXES = [
-    (re.compile(r"\bzaka(?:a?t|h)\b", re.I), re.compile(r"\b(?:زرخیزی|زکایت|زکات)\b"), "زکوٰۃ"),
-    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I),
+    (re.compile(r"\bzaka(?:a?t|h)\b", re.I), None,
+     re.compile(r"\b(?:زرخیزی|زکایت|زکات)\b"), "زکوٰۃ"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
      re.compile(r"میک\s?اپ"), "قضا"),
+    (re.compile(r"\bprayers\b", re.I), NO_DUA, re.compile(r"\bدعائیں\b"), "نمازیں"),
+    (re.compile(r"\bprayers\b", re.I), NO_DUA, re.compile(r"\bدعاؤں\b"), "نمازوں"),
+    (re.compile(r"\bprayer\b", re.I), NO_DUA, re.compile(r"\bدعا\b"), "نماز"),
+    (re.compile(r"\b(?:obligatory|compulsory|mandatory|fard|farz)\b", re.I), NO_WAJIB,
+     re.compile(r"\bواجب\b"), "فرض"),
 ]
 
 
 def fix_in_context(english, urdu):
-    for english_term, wrong, right in CONTEXT_FIXES:
-        if english_term.search(english):
+    for english_term, unless, wrong, right in CONTEXT_FIXES:
+        if english_term.search(english) and not (unless and unless.search(english)):
             urdu = wrong.sub(right, urdu)
     return urdu
 

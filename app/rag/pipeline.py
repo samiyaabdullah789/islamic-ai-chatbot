@@ -84,6 +84,22 @@ class RAGPipeline:
         "I couldn't verify a reliable "
         "source-based answer."
     )
+    # The refusals in the question's language (the API, run_eval and
+    # urdu_check compare answers with REFUSAL_MESSAGES).
+    LOCALIZED_REFUSALS = {
+        "urdu": {
+            MISSING_MESSAGE: "دستیاب ذرائع میں اس سوال کا کافی ثبوت نہیں ملا۔",
+            INVALID_MESSAGE: "اس سوال کا ذرائع پر مبنی قابلِ اعتماد جواب تصدیق نہیں ہو سکا۔",
+        },
+        "roman_urdu": {
+            MISSING_MESSAGE: "Maujooda sources mein is sawal ka kaafi saboot nahi mila.",
+            INVALID_MESSAGE: "Is sawal ka sources par mabni qabil-e-aitmaad jawab tasdeeq nahi ho saka.",
+        },
+    }
+    REFUSAL_MESSAGES = frozenset(
+        [MISSING_MESSAGE, INVALID_MESSAGE]
+        + [text for messages in LOCALIZED_REFUSALS.values() for text in messages.values()]
+    )
     @staticmethod
     def _clean_pdf_display_text(text):
         """Repair PDF extraction artifacts without rewriting hadith content.
@@ -2869,6 +2885,8 @@ class RAGPipeline:
     LEGAL_TERM_INTRODUCTION = (
         (r"\b(?:fard|farz|obligatory|compulsory|mandatory)\b", r"\bfar[dz]\b", r"فرض"),
         (r"\bharam\b|\bforbidden\b|\bprohibited\b|\bunlawful\b", r"\bh(?:a|aa)ram\b", r"حرام"),
+        # Seen: "five obligatory prayers" -> "پانچ دعائیں واجب" (fard became wajib).
+        (r"\bwajib\b|\bnecessary\b|\boperationally\b", r"\bw(?:a|aa)jib\b", r"واجب"),
     )
 
     @classmethod
@@ -4203,6 +4221,23 @@ class RAGPipeline:
         }
 
     async def generate(
+        self,
+        question: str,
+        conversation_history: list[dict[str, str]],
+        madhhab: str | None = None,
+        _retry_mode: bool = False,
+        _previous_attempt: dict | None = None,
+    ) -> str:
+        answer = await self._generate(
+            question, conversation_history, madhhab, _retry_mode, _previous_attempt
+        )
+        if _retry_mode:
+            return answer
+        # A refusal goes out in the question's language, like an answer.
+        language = self._detect_language(str(question).strip())
+        return self.LOCALIZED_REFUSALS.get(language, {}).get(answer, answer)
+
+    async def _generate(
         self,
         question: str,
         conversation_history: list[dict[str, str]],

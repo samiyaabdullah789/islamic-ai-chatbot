@@ -68,10 +68,7 @@ CITATION_PATTERN = re.compile(
     r"Volume (\d+), Book (\d+), Hadith (\d+)"
 )
 
-FALLBACKS = {
-    rag_pipeline.MISSING_MESSAGE,
-    rag_pipeline.INVALID_MESSAGE,
-}
+FALLBACKS = set(rag_pipeline.REFUSAL_MESSAGES)
 
 # Number of reranked passages the pipeline sends to the LLM
 CONTEXT_SIZE = rag_pipeline.MAX_PASSAGES
