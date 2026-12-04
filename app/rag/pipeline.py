@@ -2956,12 +2956,33 @@ class RAGPipeline:
         ("قائم", "qaim"), ("یہ", "yeh"), ("وہ", "woh"), ("جو", "jo"), ("پر", "par"),
         ("لیے", "liye"), ("ہو", "ho"), ("گا", "ga"), ("گی", "gi"), ("تھا", "tha"),
         ("ایک", "ek"), ("مسلمان", "musalman"), ("اسلام", "Islam"), ("پانچ", "paanch"),
+        # Seen wrong: قابو -> "qabool", حقیقی طور -> "true tor",
+        # مندرجہ ذیل -> "inha dilwala", اس بات -> "as bati".
+        ("قابو", "qaboo"), ("حقیقی", "haqeeqi"), ("طور", "taur"), ("مندرجہ", "mundarja"),
+        ("ذیل", "zail"), ("اس", "is"), ("بات", "baat"), ("مطابق", "mutabiq"),
+        ("کریم", "Kareem"), ("ستون", "sutoon"), ("رہے", "rahe"), ("رہی", "rahi"),
+        ("ادا", "ada"), ("کرتے", "karte"), ("مسلک", "maslak"), ("غسل", "ghusl"),
+        ("طریقہ", "tareeqa"), ("کالعدم", "kalaadam"), ("نیند", "neend"), ("قرار", "qarar"),
+        ("دیتی", "deti"), ("دیتا", "deta"), ("سنت", "sunnat"), ("واجب", "wajib"),
+        ("فرض", "farz"), ("قضا", "qaza"), ("شافعی", "Shafi'i"), ("وتر", "witr"),
+        ("ضروری", "zaroori"), ("درست", "durust"), ("جائز", "jaiz"), ("رسمی", "rasmi"),
+        ("ہاتھ", "haath"), ("کلائی", "kalai"), ("مکمل", "mukammal"), ("بھول", "bhool"),
+        ("کھانا", "khana"), ("پینا", "peena"), ("ٹوٹتا", "tootta"), ("نبی", "Nabi"), ("غیر", "ghair"),
+        ("حالت", "haalat"), ("گہری", "gehri"), ("جسم", "jism"), ("ہوا", "hawa"),
+        ("تیمم", "tayammum"), ("رکعت", "rakat"), ("عشاء", "Isha"), ("فجر", "Fajr"),
+        ("قرآن", "Quran"), ("حدیث", "hadees"), ("ثابت", "saabit"), ("حکم", "hukm"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
         """Urdu script -> Roman Urdu, letters only: the meaning was already
         fixed (and checked) in the Urdu translation step."""
-        spellings = ", ".join(f"{urdu} = {roman}" for urdu, roman in self.ROMAN_SPELLINGS)
+        # Only the words in this text, so the list can grow without making
+        # every prompt longer.
+        spellings = ", ".join(
+            f"{urdu} = {roman}"
+            for urdu, roman in self.ROMAN_SPELLINGS
+            if re.search(rf"(?<![\u0600-\u06FF]){re.escape(urdu)}(?![\u0600-\u06FF])", urdu_text)
+        ) or "none"
         system = (
             "Write the given Urdu text in Roman Urdu: the same Urdu words in "
             "plain English letters (a-z), as people in Pakistan type them on "
