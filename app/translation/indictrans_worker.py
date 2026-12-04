@@ -288,11 +288,29 @@ def fix_urdu(text):
     return text
 
 
+# Wrong words that are real Urdu words elsewhere, so fixed only when the
+# English sentence has the term. Seen: zakat -> زرخیزی (fertility),
+# "make up the fast" -> میک اپ.
+CONTEXT_FIXES = [
+    (re.compile(r"\bzaka(?:a?t|h)\b", re.I), re.compile(r"\b(?:زرخیزی|زکایت|زکات)\b"), "زکوٰۃ"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I),
+     re.compile(r"میک\s?اپ"), "قضا"),
+]
+
+
+def fix_in_context(english, urdu):
+    for english_term, wrong, right in CONTEXT_FIXES:
+        if english_term.search(english):
+            urdu = wrong.sub(right, urdu)
+    return urdu
+
+
 def to_urdu(text):
     """English text -> Urdu script, sentence by sentence, lines kept."""
     lines = split_sentences(text)
     flat = [sentence for line in lines for sentence in line]
-    translated = iter(_translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab", protect=True))
+    urdu = _translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab", protect=True)
+    translated = iter(fix_in_context(en, ur) for en, ur in zip(flat, urdu))
     urdu = "\n".join(" ".join(next(translated) for _ in line) for line in lines)
     return fix_urdu(urdu)
 

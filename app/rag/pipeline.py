@@ -490,7 +490,8 @@ class RAGPipeline:
         (r"\bzaka[th]\b|\balms\b", "zakat", "زکوٰۃ", r"\bzak(?:a|aa)[th]", r"زکو|زکا", True),
         (r"\bhajj\b|\bpilgrimage\b", "Hajj", "حج", r"\bhaj+\b", r"حج", True),
         (r"\bramadh?an\b", "Ramzan", "رمضان", r"\bram(?:a|aa)?[zd]h?(?:a|aa)n\b", r"رمضان", True),
-        (r"\bka.?a?ba\b", "Kaaba", "کعبہ", r"\bka.?a?ba", r"کعب", True),
+        # "pilgrimage to the Ka'ba" is often rendered as Hajj; accept it.
+        (r"\bka.?a?ba\b", "Kaaba", "کعبہ", r"\bka.?a?ba|\bhaj+\b", r"کعب|حج", True),
         (r"\bsoul\b", "jaan", "جان", r"\bjaa?n\b|\bnafs\b|\binsaa?n", r"جان|نفس|انسان", False),
         (r"\bang(?:er|ry|rily)\b|\bwrath\b|\brage\b", "ghussa", "غصہ",
          r"\bgh?us+[aeo]", r"غص", False),
@@ -2994,10 +2995,16 @@ class RAGPipeline:
         roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
         return self._strip_accents(roman)
 
+    # "صلی اللہ علیہ وسلم" (also with Arabic letters ى/ه) -> ﷺ, so the
+    # Roman Urdu step keeps the salutation instead of leaving Urdu script.
+    _SAW = r"صل[یىي]\s*ال?ل[ہهّٰ]+\s*عل[یيى][ہه]\s*و\s*سلم"
+    SALUTATION = re.compile(r"\(\s*" + _SAW + r"\s*\)|" + _SAW)
+
     @classmethod
     def _finish_roman(cls, roman):
         """Replace Urdu-script words left in a Roman Urdu text (seen: "zakaat
         دینا ... شامل hain") with known spellings; return (text, unknown)."""
+        roman = cls.SALUTATION.sub("ﷺ", roman)
         known = dict(cls.ROMAN_SPELLINGS)
         unknown = []
         def swap(match):
@@ -3075,6 +3082,7 @@ class RAGPipeline:
     async def _roman_from_urdu(self, answer, urdu):
         """Urdu script -> Roman Urdu letters (checked, one retry); None if rejected."""
         print(f"[LANGUAGE] Urdu step accepted: {self._preview(urdu, 300)}", flush=True)
+        urdu = self.SALUTATION.sub("ﷺ", urdu)
         problem = None
         for attempt in (1, 2):
             roman = await self._transliterate_to_roman(urdu, problem)
