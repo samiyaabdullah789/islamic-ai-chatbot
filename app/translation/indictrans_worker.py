@@ -162,12 +162,31 @@ def split_sentences(text):
     return lines
 
 
+MADHHABS = "(حنفی|شافعی|مالکی|حنبلی)"
+
+# Fiqh words IndicTrans2 gets wrong; fixed after translation.
+URDU_FIXES = [
+    (re.compile(r"\bحنافی\b"), "حنفی"),
+    (re.compile(r"\bوجب\b"), "واجب"),
+    (re.compile(MADHHABS + r" (?:اسکول|مکتب فکر|مکتبہ فکر|مکتب)\b"), r"\1 مسلک"),
+    (re.compile(r"\b(?:اسکول|مکتب فکر|مکتبہ فکر|مکتب) " + MADHHABS), r"\1 مسلک"),
+    (re.compile(r"\b(?:مکہ|کعبہ) کی زیارت\b"), "حج"),
+]
+
+
+def fix_urdu(text):
+    for pattern, replacement in URDU_FIXES:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def to_urdu(text):
     """English text -> Urdu script, sentence by sentence, lines kept."""
     lines = split_sentences(text)
     flat = [sentence for line in lines for sentence in line]
     translated = iter(_translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab"))
-    return "\n".join(" ".join(next(translated) for _ in line) for line in lines)
+    urdu = "\n".join(" ".join(next(translated) for _ in line) for line in lines)
+    return fix_urdu(urdu)
 
 
 def to_english(urdu_text):
