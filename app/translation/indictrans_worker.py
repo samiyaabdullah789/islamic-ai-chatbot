@@ -130,13 +130,33 @@ def _load(name):
         return _loaded[name]
 
 
-def _translate(sentences, name, src_lang, tgt_lang):
+def _translate(sentences, name, src_lang, tgt_lang, protect=False):
     if not sentences:
         return []
-    import torch
-
     tokenizer, model, processor = _load(name)
     batch = processor.preprocess_batch(sentences, src_lang=src_lang, tgt_lang=tgt_lang)
+    if not protect:
+        return _generate(batch, tokenizer, model, processor, tgt_lang)
+    protected = [protect_terms(text) for text in batch]
+    out = _generate([text for text, _ in protected], tokenizer, model, processor, tgt_lang)
+    retry = []
+    for index, ((_, terms), text) in enumerate(zip(protected, out)):
+        restored = restore_terms(text, terms)
+        if restored is None:
+            retry.append(index)
+        else:
+            out[index] = restored
+    if retry:
+        log(f"Placeholders lost in {len(retry)} sentence(s); translating them plainly")
+        plain = _generate([batch[i] for i in retry], tokenizer, model, processor, tgt_lang)
+        for index, text in zip(retry, plain):
+            out[index] = text
+    return out
+
+
+def _generate(batch, tokenizer, model, processor, tgt_lang):
+    import torch
+
     inputs = tokenizer(
         batch, truncation=True, padding="longest", return_tensors="pt"
     ).to(DEVICE)
@@ -162,15 +182,103 @@ def split_sentences(text):
     return lines
 
 
+# Islamic terms IndicTrans2 spells by sound (wudu -> ووڈو, zakat -> زرخیزی).
+# Before translation each one becomes a placeholder <ID1>, <ID2>... (the
+# model copies these through), then the placeholder becomes the Urdu word.
+# Matched on Moses-tokenised English, where "Shafi'i" is "Shafi 'i".
+Q = r"\s?['\u2019`]?\s?"  # optional apostrophe, as Moses leaves it
+TERMS = [
+    (r"wudh?u|wuzu|wudoo", "وضو"),
+    (r"ghusl", "غسل"),
+    (r"tayammum", "تیمم"),
+    (r"witr", "وتر"),
+    (r"zaka(?:a?t|h)", "زکوٰۃ"),
+    (r"sadaqa(?:h|t)?", "صدقہ"),
+    (r"zakat" + Q + r"ul" + Q + r"fitr|fitrah?", "فطرہ"),
+    (r"shafi" + Q + r"i|shafii|shafi", "شافعی"),
+    (r"hanafi", "حنفی"),
+    (r"maliki", "مالکی"),
+    (r"hanbali", "حنبلی"),
+    (r"madh?hab", "مسلک"),
+    (r"ka" + Q + r"bah?|kaaba", "کعبہ"),
+    (r"qiblah?", "قبلہ"),
+    (r"sunnah?|sunnat", "سنت"),
+    (r"wajib", "واجب"),
+    (r"fard|farz", "فرض"),
+    (r"haram", "حرام"),
+    (r"halal", "حلال"),
+    (r"makruh", "مکروہ"),
+    (r"make\s?-?\s?up|made up|making up", "قضا"),
+    (r"sal(?:ah|at|aah)", "نماز"),
+    (r"rak" + Q + r"(?:ah|at|a)s?|raka" + Q + r"at", "رکعت"),
+    (r"hajj", "حج"),
+    (r"umrah", "عمرہ"),
+    (r"ihram", "احرام"),
+    (r"tawaf", "طواف"),
+    (r"ramad(?:h)?an", "رمضان"),
+    (r"suhoor|suhur|sehri", "سحری"),
+    (r"iftar", "افطار"),
+    (r"fajr", "فجر"),
+    (r"dhuhr|zuhr", "ظہر"),
+    (r"asr", "عصر"),
+    (r"maghrib", "مغرب"),
+    (r"isha", "عشاء"),
+    (r"adhan|azan", "اذان"),
+    (r"iqamah?", "اقامت"),
+    (r"janazah?", "جنازہ"),
+    (r"nikah", "نکاح"),
+    (r"talaq", "طلاق"),
+    (r"iddah?", "عدت"),
+    (r"mahr", "مہر"),
+    (r"shirk", "شرک"),
+    (r"hadiths?|ahadith", "حدیث"),
+    (r"qur" + Q + r"an|koran", "قرآن"),
+]
+TERM_PATTERN = re.compile(
+    r"\b(?:" + "|".join(f"({pattern})" for pattern, _ in TERMS) + r")\b", re.I
+)
+PLACEHOLDER = re.compile(r"<\s*ID\s*(\d+)\s*>")
+
+
+def protect_terms(text):
+    """Return (text with <IDn> placeholders, {n: Urdu word})."""
+    terms = {}
+
+    def swap(match):
+        index = next(i for i, group in enumerate(match.groups()) if group)
+        number = len(terms) + 1
+        terms[number] = TERMS[index][1]
+        return f"<ID{number}>"
+
+    return TERM_PATTERN.sub(swap, text), terms
+
+
+def restore_terms(text, terms):
+    """Put the Urdu words back; None if a placeholder went missing."""
+    found = [int(number) for number in PLACEHOLDER.findall(text)]
+    if sorted(found) != sorted(terms):
+        return None
+    return PLACEHOLDER.sub(lambda match: terms[int(match.group(1))], text)
+
+
 MADHHABS = "(حنفی|شافعی|مالکی|حنبلی)"
 
 # Fiqh words IndicTrans2 gets wrong; fixed after translation.
 URDU_FIXES = [
+    # Sound spellings seen when a sentence was translated without placeholders.
+    (re.compile(r"\bشافی\b"), "شافعی"),
+    (re.compile(r"\b(?:ووڈو|وڈو|وودو)\b"), "وضو"),
+    (re.compile(r"\b(?:گھوسل|غوسل)\b"), "غسل"),
+    (re.compile(r"\bودر\b"), "وتر"),
+    (re.compile(r"\bزکایت\b"), "زکوٰۃ"),
+    (re.compile(r"\bسنّا\b"), "سنت"),
     (re.compile(r"\bحنافی\b"), "حنفی"),
     (re.compile(r"\bوجب\b"), "واجب"),
     (re.compile(MADHHABS + r" (?:اسکول|مکتب فکر|مکتبہ فکر|مکتب)\b"), r"\1 مسلک"),
     (re.compile(r"\b(?:اسکول|مکتب فکر|مکتبہ فکر|مکتب) " + MADHHABS), r"\1 مسلک"),
     (re.compile(r"\b(?:مکہ|کعبہ) کی زیارت\b"), "حج"),
+    # "رسمی غسل (غسل)" -> "رسمی غسل"
+    (re.compile(r"(\S+) \(\1\)"), r"\1"),
 ]
 
 
@@ -184,7 +292,7 @@ def to_urdu(text):
     """English text -> Urdu script, sentence by sentence, lines kept."""
     lines = split_sentences(text)
     flat = [sentence for line in lines for sentence in line]
-    translated = iter(_translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab"))
+    translated = iter(_translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab", protect=True))
     urdu = "\n".join(" ".join(next(translated) for _ in line) for line in lines)
     return fix_urdu(urdu)
 
