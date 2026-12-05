@@ -447,6 +447,12 @@ class RAGPipeline:
         "sheher": "city", "shehar": "city", "imtehan": "exam",
         "hawai jahaz": "airplane", "jahaz": "airplane", "masjid": "mosque",
         "aurat": "woman", "aurton": "women", "mard": "man",
+        # Seen: "namaz mein kitne farz hain" (the fard acts inside the prayer)
+        # read as "how many obligatory prayers are there".
+        "faraiz": "obligatory acts (fara'id, integrals)",
+        "faraez": "obligatory acts (fara'id, integrals)",
+        "mein kitne farz": "how many obligatory acts (fard, integrals) are within",
+        "ke farz": "the obligatory acts (fard, integrals) of",
     }
     QUERY_GLOSSARY_URDU = {
         "طاقتور": "strong", "کمزور": "weak", "غصہ": "anger", "غصے": "anger",
@@ -468,6 +474,11 @@ class RAGPipeline:
         "سلوک": "treatment", "حقدار": "deserving", "شک": "doubt",
         "دوبارہ": "again (repeat)", "ہوائی جہاز": "airplane", "امام": "imam",
         "لمبی": "long", "چھوٹی": "short", "عورت": "woman", "مسجد": "mosque",
+        # Seen: "نماز میں کتنے فرض ہیں" (the fard acts inside the prayer)
+        # read as "how many obligatory prayers are there".
+        "فرائض": "obligatory acts (fara'id, integrals)",
+        "میں کتنے فرض": "how many obligatory acts (fard, integrals) are within",
+        "کے فرض": "the obligatory acts (fard, integrals) of",
     }
 
     @classmethod
