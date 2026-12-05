@@ -3000,6 +3000,12 @@ class RAGPipeline:
         ("حالت", "haalat"), ("گہری", "gehri"), ("جسم", "jism"), ("ہوا", "hawa"),
         ("تیمم", "tayammum"), ("رکعت", "rakat"), ("عشاء", "Isha"), ("فجر", "Fajr"),
         ("قرآن", "Quran"), ("حدیث", "hadees"), ("ثابت", "saabit"), ("حکم", "hukm"),
+        # Seen wrong: بازو -> "baso", مسح -> "masch", ہیں -> "hiin".
+        ("بازو", "bazu"), ("بازوؤں", "bazuon"), ("مسح", "masah"), ("چہرہ", "chehra"),
+        ("چہرے", "chehre"), ("کہنیوں", "kohniyon"), ("ٹخنوں", "takhnon"), ("پاؤں", "paon"),
+        ("پیروں", "pairon"), ("دھوئیں", "dhoyen"), ("دھونا", "dhona"), ("چوتھائی", "chothai"),
+        ("حصہ", "hissa"), ("سر", "sar"), ("الہی", "ilahi"), ("لازمی", "lazmi"),
+        ("فرائض", "faraiz"), ("والو", "walo"), ("پڑھنا", "parhna"), ("چاہتے", "chahte"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):

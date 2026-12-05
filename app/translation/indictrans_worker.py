@@ -309,6 +309,15 @@ CONTEXT_FIXES = [
     (re.compile(r"\bprayer\b", re.I), NO_DUA, re.compile(r"\bدعا\b"), "نماز"),
     (re.compile(r"\b(?:obligatory|compulsory|mandatory|fard|farz)\b", re.I), NO_WAJIB,
      re.compile(r"\bواجب\b"), "فرض"),
+    # Seen: "When you wish to pray" -> "جب آپ دعا کرنا چاہتے ہیں".
+    (re.compile(r"\bpray(?:s|ed|ing)?\b", re.I), NO_DUA, re.compile(r"\bدعا کر"), "نماز پڑھ"),
+    # Seen: "obligatory acts of wudu" -> "وضو کی لازمی حرکات".
+    (re.compile(r"\b(?:obligatory|integral) (?:acts|actions)\b", re.I), None,
+     re.compile(r"\bلازمی (?:حرکات|اعمال|افعال)\b"), "فرائض"),
+    (re.compile(r"\b(?:obligatory|integral) (?:acts|actions)\b", re.I), None,
+     re.compile(r"\bکی فرائض\b"), "کے فرائض"),
+    # Seen: "Believers!" -> "اے ایمانو!".
+    (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]
 
 
