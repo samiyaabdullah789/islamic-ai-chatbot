@@ -59,11 +59,24 @@ async def _warm_up() -> None:
                     "model": settings.LLM_MODEL,
                     "messages": [],
                     "keep_alive": "30m",
+                    # Same context size as chat requests; otherwise Ollama
+                    # reloads the model (~7 s) on the first question.
+                    "options": {"num_ctx": settings.OLLAMA_NUM_CTX},
                 },
             )
             response.raise_for_status()
     except Exception as error:
         print(f"[WARMUP] Chat model load failed: {error}", flush=True)
+
+    # 5. IndicTrans2: start the worker and load both translation models
+    #    (about 15 s), so the first Urdu answer does not wait for them.
+    if settings.URDU_TRANSLATOR == "indictrans2":
+        try:
+            from app.translation import indictrans
+            await asyncio.to_thread(indictrans.to_urdu, "Peace be upon you.")
+            await asyncio.to_thread(indictrans.to_english, "آپ پر سلامتی ہو۔")
+        except Exception as error:
+            print(f"[WARMUP] IndicTrans2 load failed: {error}", flush=True)
 
     print(
         f"[WARMUP] Startup warm-up finished in "
