@@ -430,6 +430,9 @@ CONTEXT_FIXES = [
     (re.compile(r"\bablution\b|\bwud?h?u\b|\bwuzu\b", re.I),
      re.compile(r"\bghusl\b|\bbath|\bshower\b|\bwhole body\b|\bjanabah?\b|\bmenstru", re.I),
      re.compile(r"\bغسل\b"), "وضو"),
+    # Seen: "a clot of blood" -> "خون کا جمنہ".
+    (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bخون کا جمنہ\b"), "جما ہوا خون"),
+    (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bجمنہ\b"), "لوتھڑا"),
 ]
 
 

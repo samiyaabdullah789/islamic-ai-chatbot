@@ -1092,9 +1092,13 @@ class RAGPipeline:
             return False
         shared = asked & theirs
         missing_allowed = 1 if len(asked) >= 4 else 0
+        # A two-word question ("What breaks wudu?") is general; a record
+        # with one more word ("When does bleeding break wudu?") answers a
+        # narrower question, so it is not the same question.
+        extra_allowed = 1 if len(asked) >= 3 else 0
         return (
             len(asked - shared) <= missing_allowed
-            and len(theirs - asked) <= 1
+            and len(theirs - asked) <= extra_allowed
         )
 
     def _exact_question_records(self, question, documents, limit=2):
