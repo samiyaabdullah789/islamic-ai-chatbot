@@ -3102,6 +3102,56 @@ class RAGPipeline:
         ("عالم", "aalim"), ("اہلِ", "ahl-e"), ("ذکر", "zikr"), ("شریعت", "shariat"),
         ("تجارت", "tijarat"), ("مالیاتی", "maaliyati"), ("آلات", "aalaat"), ("قانون", "qanoon"),
         ("مقامی", "muqami"), ("پابندی", "pabandi"), ("معاشرے", "muashre"), ("معاملات", "muamlat"),
+        # Seen wrong (crypto answer): ممنوع -> "mominu" (believer), مخصوص -> "mukhtasar",
+        # طور پر -> "tar aur", تعین -> "tayyab", عالمگیر -> "aalimgar".
+        ("ممنوع", "mamnoo"), ("مخصوص", "makhsoos"), ("تعین", "taayyun"), ("عالمگیر", "aalamgeer"),
+        ("جزوی", "juzwi"), ("متنوع", "mutanawwe"), ("نوعیت", "nauiyat"), ("تعمیل", "taameel"),
+        ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),
+        ("ذریعہ", "zariya"), ("ذریعے", "zariye"), ("عام", "aam"), ("کیونکہ", "kyunke"),
+        ("ٹریڈنگ", "trading"), ("کریپٹوکرنسی", "cryptocurrency"), ("کرپٹو", "crypto"),
+        ("اسلامی", "Islami"), ("فرماتا", "farmata"), ("پوچھ", "poochh"), ("لو", "lo"),
+        ("جانتے", "jante"), ("اگر", "agar"), ("آپ", "aap"), ("تو", "to"), ("کوئی", "koi"),
+        ("کسی", "kisi"), ("کر", "kar"), ("کیا", "kiya"), ("جا", "ja"), ("سکتا", "sakta"),
+        ("سکتی", "sakti"), ("ان", "in"), ("نہ", "na"), ("بھی", "bhi"), ("ہوتا", "hota"),
+        ("ہوتی", "hoti"), ("ہوگی", "hogi"), ("ہوگا", "hoga"), ("کرتا", "karta"), ("کرتی", "karti"),
+        ("جس", "jis"), ("ہر", "har"), ("ایسے", "aise"), ("ایسی", "aisi"), ("پاس", "paas"),
+        ("فوری", "fori"), ("سے", "se"), ("زیادہ", "zyada"), ("کم", "kam"), ("پورا", "poora"),
+        ("رکھنے", "rakhne"), ("کہ", "ke"), ("لیکن", "lekin"), ("ساتھ", "saath"), ("مشترکہ", "mushtarka"), ("مسلک", "maslak"), ("مذہب", "mazhab"),
+        # Common words, so the fixed spelling is used instead of the model's.
+        ("یا", "ya"), ("جیسے", "jaise"), ("جیسا", "jaisa"), ("چیز", "cheez"),
+        ("چیزیں", "cheezen"), ("دیکھنا", "dekhna"), ("سمجھا", "samjha"), ("سمجھی", "samjhi"),
+        ("جاتا", "jata"), ("جاتی", "jati"), ("جاتے", "jate"), ("آنکھیں", "aankhen"),
+        ("کپڑوں", "kapdon"), ("کپڑے", "kapde"), ("پریشان", "pareshan"), ("کن", "kun"),
+        ("تھے", "the"), ("تھی", "thi"), ("گے", "ge"), ("ہم", "hum"), ("انہیں", "unhein"),
+        ("اپنے", "apne"), ("اپنی", "apni"), ("اپنا", "apna"), ("بعد", "baad"),
+        ("پہلے", "pehle"), ("بغیر", "baghair"), ("صرف", "sirf"), ("بہت", "bohat"),
+        ("کچھ", "kuch"), ("سب", "sab"), ("دو", "do"), ("تین", "teen"), ("چار", "chaar"),
+        ("پہلی", "pehli"), ("دوسری", "doosri"), ("دوسرے", "doosre"), ("وقت", "waqt"),
+        ("دن", "din"), ("رات", "raat"), ("حرکت", "harkat"), ("حرکتیں", "harkaten"),
+        ("عمل", "amal"), ("اعمال", "aamaal"), ("لوگ", "log"), ("لوگوں", "logon"),
+        ("بچوں", "bachon"), ("عورت", "aurat"), ("مرد", "mard"), ("شوہر", "shohar"),
+        ("بیوی", "biwi"), ("پانی", "pani"), ("ناجائز", "najaiz"), ("حرام", "haram"),
+        ("حلال", "halal"), ("صحیح", "sahih"), ("غلط", "ghalat"), ("لازم", "lazim"),
+        ("شرط", "shart"), ("مطلب", "matlab"), ("یعنی", "yani"), ("سکتے", "sakte"),
+        ("دیا", "diya"), ("دی", "di"), ("دیں", "dein"), ("کریں", "karein"), ("کرنے", "karne"),
+        ("ہونے", "hone"), ("ہوں", "hon"), ("رہا", "raha"), ("گیا", "gaya"), ("گئی", "gayi"),
+        ("گئے", "gaye"), ("والا", "wala"), ("والی", "wali"), ("والے", "wale"),
+        ("مسلسل", "musalsal"), ("الگ", "alag"), ("نیچے", "neeche"), ("اوپر", "upar"),
+        ("حصوں", "hisson"), ("حصے", "hisse"), ("اگرچہ", "agarche"), ("بشرطیکہ", "basharte ke"),
+        ("تاکہ", "taake"), ("کیوں", "kyun"), ("کب", "kab"), ("کہاں", "kahan"),
+        ("کیسے", "kaise"), ("احادیث", "ahadees"), ("روایت", "riwayat"), ("صحابہ", "sahaba"),
+        ("مسجد", "masjid"), ("امام", "imam"), ("جماعت", "jamaat"), ("رکوع", "ruku"),
+        ("سجدہ", "sajda"), ("سجدے", "sajde"), ("قیام", "qiyam"), ("سلام", "salam"),
+        ("دعا", "dua"), ("پیشاب", "peshab"), ("خون", "khoon"), ("نکلنا", "nikalna"),
+        ("ٹوٹ", "toot"), ("ٹوٹ جاتا", "toot jata"), ("جائے", "jaye"), ("جاتا ہے", "jata hai"),
+        ("کرے", "kare"), ("رکھنا", "rakhna"), ("ہوئے", "hue"), ("ہوئی", "hui"), ("اسے", "use"),
+        ("اس کے", "us ke"), ("اس کی", "us ki"), ("ان کے", "un ke"), ("ان کی", "un ki"),
+        ("ان کا", "un ka"), ("اس کا", "us ka"), ("انتہائی", "intehai"),
+        ("نامناسب", "namunasib"), ("چھلانگ", "chhalang"), ("لگانا", "lagana"),
+        ("منسلک", "munsalik"), ("پچھلے", "pichhle"), ("حالانکہ", "halanke"),
+        ("البتہ", "albatta"), ("ضرور", "zaroor"), ("بار", "baar"), ("مرتبہ", "martaba"),
+        ("علماء", "ulama"), ("فقہاء", "fuqaha"), ("مسائل", "masail"), ("مسئلہ", "masla"),
+        ("جواب", "jawab"), ("سوال", "sawal"),
         # Seen wrong: مطابق -> "matobq", اخراجات -> "axrojat", قربانی -> "qurbania".
         ("قربانی", "qurbani"), ("نصاب", "nisab"), ("عاقل", "aqil"), ("بالغ", "baligh"),
         ("مقیم", "muqeem"), ("اخراجات", "akhrajat"), ("زائد", "zaid"), ("شرائط", "sharait"),
@@ -3109,9 +3159,36 @@ class RAGPipeline:
         ("مکروہ", "makrooh"), ("باطل", "baatil"), ("دھیانی", "dhiyani"), ("قدم", "qadam"),
     )
 
+    URDU_PUNCTUATION = {"،": ",", "۔": ".", "؟": "?", "؛": ";", "٪": "%"}
+
+    @classmethod
+    def _preswap_roman(cls, urdu_text):
+        """Write every known Urdu word with its fixed Roman spelling (longest
+        first), so the model only spells words it has no spelling for. Seen:
+        the model ignored the spelling list ("mominu" for ممنوع)."""
+        known = dict(cls.ROMAN_SPELLINGS)
+        pattern = re.compile(
+            r"(?<![\u0600-\u06FF])(?:"
+            + "|".join(re.escape(word) for word in sorted(known, key=len, reverse=True))
+            + r")(?![\u0600-\u06FF])"
+        )
+        # Punctuation first: "،" and "۔" are in the Urdu block and would
+        # otherwise stop the word before them from matching.
+        text = urdu_text
+        for mark, latin in cls.URDU_PUNCTUATION.items():
+            text = text.replace(mark, latin)
+        return pattern.sub(lambda match: known[match.group(0)], text)
+
     async def _transliterate_to_roman(self, urdu_text, problem=None):
         """Urdu script -> Roman Urdu, letters only: the meaning was already
         fixed (and checked) in the Urdu translation step."""
+        swapped = self._preswap_roman(urdu_text)
+        if not re.search(r"[\u0600-\u06FF\u0750-\u077F]", swapped):
+            print("[LANGUAGE] Transliteration: all words known, model skipped", flush=True)
+            swapped = re.sub(r"(^|[.?!]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), swapped)
+            return self._strip_accents(swapped)
+        print(f"[LANGUAGE] Transliteration pre-swap: {self._preview(swapped, 300)}", flush=True)
+        urdu_text = swapped
         # Only the words in this text, so the list can grow without making
         # every prompt longer.
         spellings = ", ".join(
@@ -3127,7 +3204,8 @@ class RAGPipeline:
             f"Use these spellings: {spellings}. "
             "Do not translate into English, do not change, add or drop any "
             "word, and do not copy this spelling list. Keep \ufdfa as it "
-            "is. Return only the Roman Urdu text."
+            "is. Some words are already written in English letters: keep "
+            "them exactly as they are. Return only the Roman Urdu text."
         )
         if problem:
             system += f" Your previous attempt was rejected: {problem}. Fix that."
