@@ -423,6 +423,12 @@ class RAGPipeline:
         "khana": "eat / food", "khane": "eat / food", "peena": "drink", "pee": "drink",
         "toot": "break (invalidate)", "tootna": "break (invalidate)",
         "toot jata": "break (invalidate)", "qaza": "make up (a missed act)",
+        # Seen: "wuzu kin chizon s toota h?" rewritten as "the correct way to
+        # perform wudu" (meaning lost: "toota" was not in this list).
+        "toota": "breaks (invalidates)", "tooti": "breaks (invalidates)",
+        "tootta": "breaks (invalidates)", "toot jati": "break (invalidate)",
+        "kin chizon": "which things", "kin cheezon": "which things",
+        "kis cheez": "what thing", "kis chiz": "what thing",
         "safar": "travel", "musafir": "traveller", "qasr": "shorten (prayer)",
         "jumma": "Friday prayer", "jummah": "Friday prayer", "juma": "Friday prayer",
         "lambi": "long", "choti": "short", "chhoti": "short",
@@ -3109,6 +3115,12 @@ class RAGPipeline:
         # Seen wrong (crypto answer): ممنوع -> "mominu" (believer), مخصوص -> "mukhtasar",
         # طور پر -> "tar aur", تعین -> "tayyab", عالمگیر -> "aalimgar".
         ("ممنوع", "mamnoo"), ("مجموعی", "majmooi"),
+        # Seen wrong (wudu answer): خلل -> "khilaf", مطالبہ -> "matlaab", حوصلہ افزائی -> "huslafazai".
+        ("نبوی", "nabawi"), ("رکاوٹ", "rukawat"), ("رکاوٹیں", "rukawaten"), ("رکاوٹوں", "rukawaton"),
+        ("انجام", "anjam"), ("مختصر", "mukhtasar"), ("تسلسل", "tasalsul"), ("خلل", "khalal"),
+        ("ڈالتی", "dalti"), ("ڈالتا", "dalta"), ("دوبارہ", "dobara"), ("شروع", "shuru"),
+        ("مطالبہ", "mutalba"), ("بچنا", "bachna"), ("درستگی", "durustagi"), ("متاثر", "mutasir"),
+        ("طویل", "taweel"), ("حوصلہ افزائی", "hausla afzai"), ("اپنا", "apna"), ("اپنے", "apne"),
         ("مخصوص", "makhsoos"), ("تعین", "taayyun"), ("عالمگیر", "aalamgeer"),
         ("جزوی", "juzwi"), ("متنوع", "mutanawwe"), ("نوعیت", "nauiyat"), ("تعمیل", "taameel"),
         ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),

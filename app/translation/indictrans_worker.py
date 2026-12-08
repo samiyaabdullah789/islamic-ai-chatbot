@@ -410,6 +410,8 @@ CONTEXT_FIXES = [
     (re.compile(r"\b(?:trading|financial)\b.*\binstruments?\b", re.I), None,
      re.compile(r"\bآلات\b"), "مالیاتی آلات"),
     (re.compile(r"\bruling\b", re.I), None, re.compile(r"\bفیصلہ\b"), "حکم"),
+    # Seen: "the validity of one's wudu" -> "وضو کی صداقت" (truthfulness).
+    (re.compile(r"\bvalidity\b", re.I), None, re.compile(r"\bصداقت\b"), "درستگی"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]
