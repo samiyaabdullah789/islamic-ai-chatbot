@@ -1284,7 +1284,9 @@ class RAGPipeline:
             else:
                 spans = [source] if source else []
         return spans[:40]
-    RECORD_LIST_ITEM = re.compile(r"^(?:\(?\d{1,2}[.)]|[a-z][.)])\s+\S")
+    # "[2] say the basmala," is a list item too; it was dropped as a heading,
+    # so answers skipped steps (tayammum lost "wipe your face").
+    RECORD_LIST_ITEM = re.compile(r"^(?:\(?\d{1,2}[.)]|\[\d{1,2}\]|[a-z][.)])\s+\S")
 
     @classmethod
     def _record_evidence_spans(cls, source_answer):
@@ -3049,6 +3051,9 @@ class RAGPipeline:
         ("حوالہ", "hawala"), ("تفصیلات", "tafseelat"), ("بارے", "baare"),
         ("تیمم", "tayammum"), ("نیت", "niyyat"), ("توبہ", "tauba"), ("کفارہ", "kaffara"),
         ("نجاست", "najasat"), ("زمین", "zameen"), ("اجازت", "ijazat"), ("فاصلے", "faasle"),
+        # Seen wrong: دائیں -> "Daimi", کہنی -> "khanee", ختم -> "khata".
+        ("دائیں", "daayen"), ("بائیں", "baayen"), ("کہنی", "kohni"), ("ختم", "khatam"),
+        ("بہانے", "bahane"), ("پتھر", "pathar"), ("مساوی", "masawi"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
