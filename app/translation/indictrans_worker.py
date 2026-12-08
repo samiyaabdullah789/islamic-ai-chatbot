@@ -414,6 +414,22 @@ CONTEXT_FIXES = [
     (re.compile(r"\bvalidity\b", re.I), None, re.compile(r"\bصداقت\b"), "درستگی"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
+    # Seen (wudu answer): "nullifies wudu" -> "کالعدم قرار دیتا", "private parts" -> "نجی حصوں",
+    # "skin-to-skin contact" -> "جلد سے جلد کا رابطہ" (reads as "as soon as possible"),
+    # "ablution" -> "غسل" (ghusl is a different act).
+    (re.compile(r"\bnullif|\bvoid|\bbreaks?\b|\binvalidat", re.I), None,
+     re.compile(r"\bکالعدم قرار (دیت[اےی]|دے)\b"), r"باطل کر \1"),
+    (re.compile(r"\bnullif|\bvoid|\bbreaks?\b|\binvalidat", re.I), None,
+     re.compile(r"\bکالعدم\b"), "باطل"),
+    (re.compile(r"\bprivate parts?\b", re.I), None,
+     re.compile(r"\bنجی (?:حصوں|حصے|حصہ|اعضاء|اعضا)\b"), "شرمگاہ"),
+    (re.compile(r"\bskin\b", re.I), None,
+     re.compile(r"\bجلد سے جلد کا (?:رابطہ|رابطے|لمس)\b"), "جلد کا جلد سے براہِ راست چھونا"),
+    (re.compile(r"\bskin\b", re.I), None,
+     re.compile(r"\bجلد سے جلد\b"), "جلد کا جلد سے"),
+    (re.compile(r"\bablution\b|\bwud?h?u\b|\bwuzu\b", re.I),
+     re.compile(r"\bghusl\b|\bbath|\bshower\b|\bwhole body\b|\bjanabah?\b|\bmenstru", re.I),
+     re.compile(r"\bغسل\b"), "وضو"),
 ]
 
 

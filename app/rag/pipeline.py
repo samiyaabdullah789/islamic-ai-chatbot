@@ -3174,6 +3174,7 @@ class RAGPipeline:
         ("مقیم", "muqeem"), ("اخراجات", "akhrajat"), ("زائد", "zaid"), ("شرائط", "sharait"),
         ("شخص", "shakhs"), ("دولت", "daulat"), ("مال", "maal"), ("قسم", "qism"),
         ("مکروہ", "makrooh"), ("باطل", "baatil"), ("دھیانی", "dhiyani"), ("قدم", "qadam"),
+        ("ہتھیلی", "hatheli"), ("ہتھیلیوں", "hatheliyon"), ("انگلیوں", "ungliyon"), ("انگلیاں", "ungliyan"), ("اندرونی", "androoni"), ("سطح", "satah"), ("انسان", "insaan"), ("نجی", "niji"), ("چھونا", "chhoona"), ("چھونے", "chhoone"), ("چھوا", "chhua"), ("باہر", "bahar"), ("چاہے", "chahe"), ("مادہ", "madda"), ("سوائے", "siwaye"), ("محرم", "mehram"), ("درمیان", "darmiyan"), ("جلد", "jild"), ("رابطہ", "raabta"), ("بوڑھے", "boorhe"), ("بوڑھی", "boorhi"), ("مخالف", "mukhalif"), ("جنس", "jins"), ("لاش", "laash"), ("برقرار", "barqarar"), ("رہتا", "rehta"), ("رہتی", "rehti"), ("عوامل", "awamil"), ("ملے", "mile"), ("جانتا", "janta"), ("شرمگاہ", "sharmgah"), ("براہِ راست", "barah-e-raast"), ("براہ راست", "barah-e-raast"), ("عورتوں", "auraton"), ("بچے", "bachche"), ("بچی", "bachchi"), ("بے ہوشی", "be-hoshi"), ("پاخانہ", "pakhana"), ("خارج", "kharij"), ("نکلے", "nikle"), ("پیٹھ", "peeth"), ("ٹیک", "teek"), ("لگا", "laga"), ("سونا", "sona"), ("اونگھ", "oongh"), ("ہوش", "hosh"), ("عقل", "aql"), ("زائل", "zail"), ("مالکی", "Maliki"), ("حنبلی", "Hanbali"), ("اجنبی", "ajnabi"),
     )
 
     URDU_PUNCTUATION = {"،": ",", "۔": ".", "؟": "?", "؛": ";", "٪": "%"}
