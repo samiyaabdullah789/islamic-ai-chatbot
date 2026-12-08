@@ -345,6 +345,10 @@ CONTEXT_FIXES = [
      re.compile(r"\bروزے پورے کر"), "روزوں کی قضا کر"),
     (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
      re.compile(r"\bروزہ پورا کر"), "روزے کی قضا کر"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزوں کی تلافی"), "روزوں کی قضا"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزے کی تلافی"), "روزے کی قضا"),
     # Seen: "prophetic tradition" -> "پیشن گوئی کی روایت" (prophecy).
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی کی روایت\b"), "حدیث"),
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی\b"), "نبوی"),

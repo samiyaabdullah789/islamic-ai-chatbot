@@ -658,6 +658,8 @@ class RAGPipeline:
         "maghrib", "isha", "jumuah", "qibla", "masjid", "dua", "shaitan",
         "tawaf", "ihram", "sharia", "shariah", "ummah", "sahabah", "nabi",
         "rasool", "ibadat", "qaza", "allah's",
+        # English loanwords people type in Roman Urdu as they are.
+        "calculator", "mobile", "computer", "internet", "online", "doctor",
     })
     ENGLISH_SUFFIX = re.compile(r"(?:tion|tions|sion|ness|ment|ments|ful|fully|ously|ous|ity|ities|ible|ably|edly|ingly)$")
 
@@ -3165,6 +3167,8 @@ class RAGPipeline:
                     )
         if problem:
             print(f"[INDICTRANS] Rejected: {problem}", flush=True)
+            # Full text, so the wrong word can be found (the preview above is cut).
+            print(f"[INDICTRANS] Rejected Urdu (full): {urdu}", flush=True)
             return None
         return urdu
 
