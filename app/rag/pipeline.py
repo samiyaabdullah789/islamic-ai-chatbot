@@ -511,7 +511,8 @@ class RAGPipeline:
         (r"\bpray(?:er|ers|ing)?\b|\bsalah\b|\bsalat\b", "namaz", "نماز",
          r"\bnam(?:a|aa)z|\bsal(?:a|aa)h?t?\b|\bdua\b|\bibadat", r"نماز|صلا|دعا|عبادت", True),
         (r"\bfast(?:s|ing|ed)?\b", "roza", "روزہ", r"\broz", r"روز", True),
-        (r"\bwudu\b|\bwudhu\b|\bablution\b", "wuzu", "وضو",
+        # "dry ablution" is tayammum, not wudu.
+        (r"\bwudu\b|\bwudhu\b|(?<!dry )\bablution\b", "wuzu", "وضو",
          r"\bw[uo]z[uo]+\b|\bwudh?u\b|\bwazu\b", r"وضو", True),
         (r"\bghusl\b", "ghusl", "غسل", r"\bghusl\b", r"غسل", True),
         (r"\bzaka[th]\b|\balms\b", "zakat", "زکوٰۃ", r"\bzak(?:a|aa)[th]", r"زکو|زکا", True),

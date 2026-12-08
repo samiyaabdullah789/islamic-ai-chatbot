@@ -273,6 +273,7 @@ URDU_FIXES = [
     (re.compile(r"\bزکایت\b"), "زکوٰۃ"),
     (re.compile(r"\bسنّا\b"), "سنت"),
     (re.compile(r"\bحنافی\b"), "حنفی"),
+    (re.compile(r"\b(?:تیایمم|تییمم|تایمم|تیاموم)\b"), "تیمم"),
     # Seen: suhur -> "(سہور)".
     (re.compile(r"\b(?:سہور|سحور)\b"), "سحری"),
     (re.compile(r"\bوجب\b"), "واجب"),
@@ -345,10 +346,12 @@ CONTEXT_FIXES = [
      re.compile(r"\bروزے پورے کر"), "روزوں کی قضا کر"),
     (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
      re.compile(r"\bروزہ پورا کر"), "روزے کی قضا کر"),
+    # Seen: "make up the days" -> "دنوں کی تلافی".
     (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
-     re.compile(r"\bروزوں کی تلافی"), "روزوں کی قضا"),
-    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
-     re.compile(r"\bروزے کی تلافی"), "روزے کی قضا"),
+     re.compile(r"\bتلافی\b"), "قضا"),
+    # Seen: "dry ablution (tayammum)" -> "خشک غسل (تیایمم)".
+    (re.compile(r"\bdry ablution\b|\btayamm?um\b", re.I), None,
+     re.compile(r"\bخشک (?:غسل|وضو)\b"), "تیمم"),
     # Seen: "prophetic tradition" -> "پیشن گوئی کی روایت" (prophecy).
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی کی روایت\b"), "حدیث"),
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی\b"), "نبوی"),
