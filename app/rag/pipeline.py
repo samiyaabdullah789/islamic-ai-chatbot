@@ -3104,7 +3104,8 @@ class RAGPipeline:
         ("مقامی", "muqami"), ("پابندی", "pabandi"), ("معاشرے", "muashre"), ("معاملات", "muamlat"),
         # Seen wrong (crypto answer): ممنوع -> "mominu" (believer), مخصوص -> "mukhtasar",
         # طور پر -> "tar aur", تعین -> "tayyab", عالمگیر -> "aalimgar".
-        ("ممنوع", "mamnoo"), ("مخصوص", "makhsoos"), ("تعین", "taayyun"), ("عالمگیر", "aalamgeer"),
+        ("ممنوع", "mamnoo"), ("مجموعی", "majmooi"),
+        ("مخصوص", "makhsoos"), ("تعین", "taayyun"), ("عالمگیر", "aalamgeer"),
         ("جزوی", "juzwi"), ("متنوع", "mutanawwe"), ("نوعیت", "nauiyat"), ("تعمیل", "taameel"),
         ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),
         ("ذریعہ", "zariya"), ("ذریعے", "zariye"), ("عام", "aam"), ("کیونکہ", "kyunke"),
@@ -3185,8 +3186,7 @@ class RAGPipeline:
         swapped = self._preswap_roman(urdu_text)
         if not re.search(r"[\u0600-\u06FF\u0750-\u077F]", swapped):
             print("[LANGUAGE] Transliteration: all words known, model skipped", flush=True)
-            swapped = re.sub(r"(^|[.?!]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), swapped)
-            return self._strip_accents(swapped)
+            return self._capitalise_sentences(self._strip_accents(swapped))
         print(f"[LANGUAGE] Transliteration pre-swap: {self._preview(swapped, 300)}", flush=True)
         urdu_text = swapped
         # Only the words in this text, so the list can grow without making
@@ -3228,7 +3228,12 @@ class RAGPipeline:
                 print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
                 return None
         roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
-        return self._strip_accents(roman)
+        return self._capitalise_sentences(self._strip_accents(roman))
+
+    @staticmethod
+    def _capitalise_sentences(text):
+        """"... hai. agar ..." -> "... hai. Agar ..." """
+        return re.sub(r"(^|[.?!]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
 
     # "صلی اللہ علیہ وسلم" (also with Arabic letters ى/ه) -> ﷺ, so the
     # Roman Urdu step keeps the salutation instead of leaving Urdu script.
