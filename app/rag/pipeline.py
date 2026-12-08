@@ -801,6 +801,8 @@ class RAGPipeline:
             "mere", "yeh", "woh", "wo", "toot", "chhoot", "chhut",
             "jaiz", "najaiz", "sunnat", "namaaz", "roze", "rozay",
             "par", "pe",
+            # SMS spellings: "h" = hai. ("s" = se is left out: "Allah's" -> "s").
+            "h", "wuzu", "wazu", "kin", "chizon", "cheezon", "toota", "tooti",
         }
         strong = {
             "kya", "kia", "kyun", "kion",
@@ -820,6 +822,8 @@ class RAGPipeline:
             "tareeqa", "tarika", "tareeka", "liye",
             "jata", "jati", "gaya", "gayi", "chhoot", "najaiz",
             "kis",
+            # Seen: "wuzu kin chizon s toota h?" detected as English.
+            "kin", "chizon", "cheezon", "chizen", "cheezen", "toota", "tooti", "toot",
         }
         matches = words & markers
         # Weak markers alone must also make up a real share of the
