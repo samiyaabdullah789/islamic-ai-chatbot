@@ -316,6 +316,13 @@ CONTEXT_FIXES = [
      re.compile(r"\bلازمی (?:حرکات|اعمال|افعال)\b"), "فرائض"),
     (re.compile(r"\b(?:obligatory|integral) (?:acts|actions)\b", re.I), None,
      re.compile(r"\bکی فرائض\b"), "کے فرائض"),
+    # Seen: "make up the fast later" -> "بعد میں روزہ بھر سکتا ہے".
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزہ بھر"), "روزے کی قضا کر"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزے بھر"), "روزوں کی قضا کر"),
+    # Seen: "this dispensation that Allah has given" -> "اس حکم".
+    (re.compile(r"\bdispensations?\b", re.I), None, re.compile(r"\bحکم\b"), "رخصت"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]
