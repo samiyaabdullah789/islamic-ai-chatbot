@@ -1559,6 +1559,26 @@ class RAGPipeline:
             evidence_id = item.get("evidence_id")
             if evidence_catalog is not None:
                 resolved = evidence_catalog.get(evidence_id) if isinstance(evidence_id, str) else None
+                if resolved is not None:
+                    # A valid ID can still name the wrong passage: the model
+                    # sometimes copies a sentence from passage 1 but labels it
+                    # P0E1 (numbering by position). If the claim does not
+                    # match its cited span but matches another span closely,
+                    # cite the span it was actually written from.
+                    claim_words = set(re.findall(r"[a-z]+", str(item.get("text") or "").casefold()))
+                    span_words = set(re.findall(r"[a-z]+", resolved[1].casefold()))
+                    cited_score = len(claim_words & span_words) / len(claim_words) if claim_words else 1.0
+                    if cited_score < 0.5:
+                        better = self._match_record_evidence(
+                            item.get("text"), None, evidence_catalog, passage_map
+                        )
+                        if better is not None and better[2] != evidence_id:
+                            print(
+                                f"[RAG EVIDENCE] Claim {position}: text does not match "
+                                f"{evidence_id} ({cited_score:.2f}); re-attributed to {better[2]}",
+                                flush=True,
+                            )
+                            resolved = better[:2]
                 if resolved is None:
                     resolved = self._match_record_evidence(
                         item.get("text"), index, evidence_catalog, passage_map
