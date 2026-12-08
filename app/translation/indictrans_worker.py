@@ -274,6 +274,8 @@ URDU_FIXES = [
     (re.compile(r"\bسنّا\b"), "سنت"),
     (re.compile(r"\bحنافی\b"), "حنفی"),
     (re.compile(r"\b(?:تیایمم|تییمم|تایمم|تیاموم)\b"), "تیمم"),
+    # Seen: basmala -> "باسمالا".
+    (re.compile(r"\b(?:باسمالا|باسملہ|بسملا|باسمالہ)\b"), "بسم اللہ"),
     # Seen: suhur -> "(سہور)".
     (re.compile(r"\b(?:سہور|سحور)\b"), "سحری"),
     (re.compile(r"\bوجب\b"), "واجب"),
@@ -359,6 +361,14 @@ CONTEXT_FIXES = [
     # Seen: "prophetic tradition" -> "پیشن گوئی کی روایت" (prophecy).
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی کی روایت\b"), "حدیث"),
     (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی\b"), "نبوی"),
+    # Seen: "lift the state of ritual impurity" -> "رسمی نجاست کی حالت کو بلند کرنے".
+    (re.compile(r"\britual impurity\b", re.I), None, re.compile(r"\bرسمی نجاست\b"), "ناپاکی"),
+    (re.compile(r"\blift\w*\b", re.I), None, re.compile(r"\bبلند کر"), "دور کر"),
+    # Seen: "strike the earth" -> "زمین ... مار دیں" (hit/kill the ground).
+    (re.compile(r"\bstrike\b.*\b(?:earth|ground)\b", re.I), None, re.compile(r"\bمار دیں\b"), "پر ہاتھ ماریں"),
+    (re.compile(r"\bstrike\b.*\b(?:earth|ground)\b", re.I), None, re.compile(r"\bمارتے ہیں\b"), "پر ہاتھ مارتے ہیں"),
+    (re.compile(r"\bstrike\b.*\b(?:earth|ground)\b|\bstrike\b.*\bequivalent\b", re.I), None,
+     re.compile(r"\bسے دوسری بار ٹکرائیں\b"), "پر دوسری بار ہاتھ ماریں"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]

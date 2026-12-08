@@ -1284,6 +1284,25 @@ class RAGPipeline:
             else:
                 spans = [source] if source else []
         return spans[:40]
+    RECORD_OPENING = re.compile(
+        r"(?:answer\s*:?\s*)?(?:"
+        r"(?:in the name of allah|bismillah)[^.\n]{0,80}?(?:merciful|compassionate|rah[ie]e?m)"
+        r"(?:\s+and\s+(?:compassionate|merciful))?\s*[,.:;]?"
+        r"|(?:wa\s*)?[‘’'`]?\s*(?:alaykum|alaikum|alaykuk)\s+(?:as|al)?[- ]?sala+m"
+        r"(?:\s+wa\s+rahmatu?\s*-?(?:allah|llah)i?(?:\s+wa\s+barakatuh?u?)?)?\s*[,.!]?"
+        r"|(?:as|al)?[- ]?sala+mu?\s*[‘’'`]?\s*(?:alaykum|alaikum)[^.!\n]{0,40}?[,.!]"
+        r"|wa\s+rahmatu\s*-?\s*allah\s*[,.]"
+        r")\s*",
+        re.I,
+    )
+    RECORD_CLOSING = re.compile(
+        r"(?:and allah (?:most high |subhanahu wa ta.ala )?knows best"
+        r"|and allah is the guardian of success"
+        r"|and allah alone gives success"
+        r"|wa?s+[- ]?sala+m\b"
+        r"|checked (?:and|&) approved)",
+        re.I,
+    )
     # "[2] say the basmala," is a list item too; it was dropped as a heading,
     # so answers skipped steps (tayammum lost "wipe your face").
     RECORD_LIST_ITEM = re.compile(r"^(?:\(?\d{1,2}[.)]|\[\d{1,2}\]|[a-z][.)])\s+\S")
@@ -1302,7 +1321,16 @@ class RAGPipeline:
         spans = []
         for line in re.split(r"\n+", source):
             line = line.strip()
-            if not line:
+            # Website greetings and sign-offs are not evidence ("Answer In
+            # the Name of Allah, the Most Merciful ..." was copied into an
+            # answer). Cut an opening formula off the line start; the rest
+            # is still an exact substring of the record.
+            for _ in range(3):
+                opening = cls.RECORD_OPENING.match(line)
+                if not opening:
+                    break
+                line = line[opening.end():].strip()
+            if not line or cls.RECORD_CLOSING.match(line):
                 continue
             words = line.split()
             if (
