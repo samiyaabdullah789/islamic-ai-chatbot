@@ -674,6 +674,9 @@ class RAGPipeline:
         "qurbani", "udhiya", "udhiyah", "nisab", "nisaab", "aqiqah", "aqiqa",
         "sadaqa", "sadqa", "fitrah", "fitra", "mehr", "mahr", "zakaat", "eid",
         "tarawih", "taraweeh", "tilawat", "itikaf", "aitkaf", "umra", "makrooh",
+        # Seen: "crypto trading" rejected for the loanword "trading".
+        "trading", "crypto", "cryptocurrency", "bitcoin", "forex", "shares",
+        "stock", "bank", "insurance", "online", "business", "company",
     })
     ENGLISH_SUFFIX = re.compile(r"(?:tion|tions|sion|ness|ment|ments|ful|fully|ously|ous|ity|ities|ible|ably|edly|ingly)$")
 
@@ -3096,6 +3099,9 @@ class RAGPipeline:
         # Seen wrong: معمول -> "mcmool", اخراج -> "axrija", خوشی -> "khushiy".
         ("معمول", "mamool"), ("اخراج", "ikhraaj"), ("لذت", "lazzat"), ("احتلام", "ehtelam"),
         ("منی", "mani"), ("جنسی", "jinsi"), ("وجہ", "wajah"), ("جگہ", "jagah"),
+        ("عالم", "aalim"), ("اہلِ", "ahl-e"), ("ذکر", "zikr"), ("شریعت", "shariat"),
+        ("تجارت", "tijarat"), ("مالیاتی", "maaliyati"), ("آلات", "aalaat"), ("قانون", "qanoon"),
+        ("مقامی", "muqami"), ("پابندی", "pabandi"), ("معاشرے", "muashre"), ("معاملات", "muamlat"),
         # Seen wrong: مطابق -> "matobq", اخراجات -> "axrojat", قربانی -> "qurbania".
         ("قربانی", "qurbani"), ("نصاب", "nisab"), ("عاقل", "aqil"), ("بالغ", "baligh"),
         ("مقیم", "muqeem"), ("اخراجات", "akhrajat"), ("زائد", "zaid"), ("شرائط", "sharait"),

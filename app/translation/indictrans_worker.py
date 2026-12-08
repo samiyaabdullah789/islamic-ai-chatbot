@@ -388,6 +388,10 @@ CONTEXT_FIXES = [
      re.compile(r"\b(ایک|دو|تین|\d+) (?:لگاتار )?مراحل\b"), r"\1 قدم"),
     (re.compile(r"\bcommon(?:ly)? acknowledg", re.I), None, re.compile(r"\bعام اعتراف کے ذریعے\b"), "عرفِ عام میں"),
     (re.compile(r"\binvalidat", re.I), None, re.compile(r"\bکالعدم نہیں مانتا\b"), "باطل نہیں کرتا"),
+    # Seen: "is not invalidated by" -> "سے غلط نہیں ہے", "invalidates the prayer" -> "کالعدم قرار دیتا".
+    (re.compile(r"\bnot invalidated\b", re.I), None, re.compile(r"\bسے غلط نہیں ہے\b"), "سے باطل نہیں ہوتی"),
+    (re.compile(r"\binvalidat", re.I), None, re.compile(r"\bکالعدم قرار دیتا\b"), "باطل کر دیتا"),
+    (re.compile(r"\binvalidat", re.I), None, re.compile(r"\bکالعدم قرار دیتی\b"), "باطل کر دیتی"),
     # Seen: "qurbani is wajib" -> "قرآن ... واجب" (placeholder lost).
     (re.compile(r"\bqurbani\b|\budh?iyy?ah?\b|\bsacrific", re.I),
      re.compile(r"\bqur.?a?an\b|\bkoran\b|\bverse\b|\bsurah?\b", re.I),
@@ -398,6 +402,14 @@ CONTEXT_FIXES = [
     (re.compile(r"\bmature\b|\badult\b", re.I), None, re.compile(r"\bپختہ\b"), "بالغ"),
     (re.compile(r"\bresident\b", re.I), None, re.compile(r"\bرہائشی\b"), "مقیم"),
     (re.compile(r"\babove and beyond\b", re.I), None, re.compile(r"سے اوپر اور اس سے آگے"), "سے زائد"),
+    # Seen (crypto answer): "Ask the people of remembrance" -> "لوگوں سے یاد کرنے کے لیے پوچھیں",
+    # "expert scholar" -> "ماہر اسکالر", "trading in specific instruments" -> "آلات" (tools).
+    (re.compile(r"\bpeople of (?:remembrance|dhikr|knowledge)\b", re.I), None,
+     re.compile(r"\bلوگوں سے یاد کرنے کے لیے پوچھ\w*"), "اہلِ ذکر سے پوچھ لو"),
+    (re.compile(r"\bscholars?\b", re.I), None, re.compile(r"\bاسکالر(?:ز|وں)?\b"), "عالم"),
+    (re.compile(r"\b(?:trading|financial)\b.*\binstruments?\b", re.I), None,
+     re.compile(r"\bآلات\b"), "مالیاتی آلات"),
+    (re.compile(r"\bruling\b", re.I), None, re.compile(r"\bفیصلہ\b"), "حکم"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]
