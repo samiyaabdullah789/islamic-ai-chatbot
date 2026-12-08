@@ -233,6 +233,8 @@ TERMS = [
     (r"shirk", "شرک"),
     (r"hadiths?|ahadith", "حدیث"),
     (r"qur" + Q + r"an|koran", "قرآن"),
+    (r"qurbani|udh?iyy?ah?", "قربانی"),
+    (r"nisa+b", "نصاب"),
 ]
 TERM_PATTERN = re.compile(
     r"\b(?:" + "|".join(f"({pattern})" for pattern, _ in TERMS) + r")\b", re.I
@@ -285,6 +287,9 @@ URDU_FIXES = [
     # Zakat is paid, not read: "زکاۃ پڑھتے ہیں" -> "زکوٰۃ ادا کرتے ہیں".
     (re.compile(r"\b(?:زکوٰۃ|زکاۃ|زکات) پڑھ"), "زکوٰۃ ادا کر"),
     (re.compile(r"\bزکاۃ\b"), "زکوٰۃ"),
+    # Seen: nisab -> "نساب", "zakatable minimum" -> "ذکا قابل کم از کم".
+    (re.compile(r"\bنساب\b"), "نصاب"),
+    (re.compile(r"\b(?:ذکا|زکا|زکوٰۃ|زکات) ?قابل کم از کم\b"), "زکوٰۃ کا نصاب"),
     # "رسمی غسل (غسل)" -> "رسمی غسل"
     (re.compile(r"(\S+) \(\1\)"), r"\1"),
 ]
@@ -375,6 +380,24 @@ CONTEXT_FIXES = [
     # Seen: "with or without pleasure" -> "خوشی", "wet dream" -> "گیلے خواب".
     (re.compile(r"\bpleasure\b", re.I), None, re.compile(r"\bخوشی\b"), "لذت"),
     (re.compile(r"\bwet dreams?\b", re.I), None, re.compile(r"\bگیلے خواب(?:وں)?\b"), "احتلام"),
+    # Seen (prayer answer): "offensive" (fiqh: makruh) -> "جارحانہ", "absentmindedly" ->
+    # "غیر ذہنیت سے", "two steps" (walking) -> "دو مراحل", "by common acknowledgment" -> "عام اعتراف کے ذریعے".
+    (re.compile(r"\boffensive\b", re.I), None, re.compile(r"\bجارحانہ\b"), "مکروہ"),
+    (re.compile(r"\babsent-?mindedly\b", re.I), None, re.compile(r"\bغیر ذہنیت سے\b"), "بے دھیانی میں"),
+    (re.compile(r"\b(?:one|two|three|\d+) (?:consecutive )?steps?\b", re.I), None,
+     re.compile(r"\b(ایک|دو|تین|\d+) (?:لگاتار )?مراحل\b"), r"\1 قدم"),
+    (re.compile(r"\bcommon(?:ly)? acknowledg", re.I), None, re.compile(r"\bعام اعتراف کے ذریعے\b"), "عرفِ عام میں"),
+    (re.compile(r"\binvalidat", re.I), None, re.compile(r"\bکالعدم نہیں مانتا\b"), "باطل نہیں کرتا"),
+    # Seen: "qurbani is wajib" -> "قرآن ... واجب" (placeholder lost).
+    (re.compile(r"\bqurbani\b|\budh?iyy?ah?\b|\bsacrific", re.I),
+     re.compile(r"\bqur.?a?an\b|\bkoran\b|\bverse\b|\bsurah?\b", re.I),
+     re.compile(r"\bقرآن\b"), "قربانی"),
+    # Seen (conditions of qurbani/zakat): "sane, mature, a resident" ->
+    # "سمجھدار، پختہ، رہائشی"; "above and beyond" -> "سے اوپر اور اس سے آگے".
+    (re.compile(r"\bsane\b", re.I), None, re.compile(r"\bسمجھدار\b"), "عاقل"),
+    (re.compile(r"\bmature\b|\badult\b", re.I), None, re.compile(r"\bپختہ\b"), "بالغ"),
+    (re.compile(r"\bresident\b", re.I), None, re.compile(r"\bرہائشی\b"), "مقیم"),
+    (re.compile(r"\babove and beyond\b", re.I), None, re.compile(r"سے اوپر اور اس سے آگے"), "سے زائد"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]

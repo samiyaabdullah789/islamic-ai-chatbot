@@ -516,6 +516,8 @@ class RAGPipeline:
          r"\bw[uo]z[uo]+\b|\bwudh?u\b|\bwazu\b", r"وضو", True),
         (r"\bghusl\b", "ghusl", "غسل", r"\bghusl\b", r"غسل", True),
         (r"\bzaka[th]\b|\balms\b", "zakat", "زکوٰۃ", r"\bzak(?:a|aa)[th]", r"زکو|زکا", True),
+        # Seen: qurbani -> "قرآن" (Quran) when the placeholder was lost.
+        (r"\bqurbani\b|\budh?iyy?ah?\b", "qurbani", "قربانی", r"\bqurbani", r"قربانی", True),
         (r"\bhajj\b|\bpilgrimage\b", "Hajj", "حج", r"\bhaj+\b", r"حج", True),
         (r"\bramadh?an\b", "Ramzan", "رمضان", r"\bram(?:a|aa)?[zd]h?(?:a|aa)n\b", r"رمضان", True),
         # "pilgrimage to the Ka'ba" is often rendered as Hajj; accept it.
@@ -580,6 +582,8 @@ class RAGPipeline:
     # Words a translation must not add when the English does not say them.
     TRANSLATION_INTRODUCED = (
         (r"\banimals?\b|\bbeasts?\b|\bcreatures?\b", r"\bjaa?nwar", r"جانور"),
+        # Seen: "qurbani is wajib" -> "قرآن واجب ہے".
+        (r"\bqur.?a?an\b|\bkoran\b|\bverse\b|\bayah?\b|\bsurah?\b", r"\bqur.?aa?n\b", r"قرآن"),
         (r"\bdisease|\bill(?:ness)?\b|\bsick", r"\bbeemar|\bbimar|\bmarz\b", r"بیمار|مرض"),
     )
 
@@ -789,7 +793,7 @@ class RAGPipeline:
             "rahi", "rahe", "gaya", "gayi", "gai", "mera", "meri",
             "mere", "yeh", "woh", "wo", "toot", "chhoot", "chhut",
             "jaiz", "najaiz", "sunnat", "namaaz", "roze", "rozay",
-            "par", "pe", "wajib", "farz", "qurbani", "zakat",
+            "par", "pe",
         }
         strong = {
             "kya", "kia", "kyun", "kion",
@@ -3088,6 +3092,11 @@ class RAGPipeline:
         # Seen wrong: معمول -> "mcmool", اخراج -> "axrija", خوشی -> "khushiy".
         ("معمول", "mamool"), ("اخراج", "ikhraaj"), ("لذت", "lazzat"), ("احتلام", "ehtelam"),
         ("منی", "mani"), ("جنسی", "jinsi"), ("وجہ", "wajah"), ("جگہ", "jagah"),
+        # Seen wrong: مطابق -> "matobq", اخراجات -> "axrojat", قربانی -> "qurbania".
+        ("قربانی", "qurbani"), ("نصاب", "nisab"), ("عاقل", "aqil"), ("بالغ", "baligh"),
+        ("مقیم", "muqeem"), ("اخراجات", "akhrajat"), ("زائد", "zaid"), ("شرائط", "sharait"),
+        ("شخص", "shakhs"), ("دولت", "daulat"), ("مال", "maal"), ("قسم", "qism"),
+        ("مکروہ", "makrooh"), ("باطل", "baatil"), ("دھیانی", "dhiyani"), ("قدم", "qadam"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
