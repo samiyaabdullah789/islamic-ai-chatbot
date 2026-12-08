@@ -661,6 +661,11 @@ class RAGPipeline:
         "rasool", "ibadat", "qaza", "allah's",
         # English loanwords people type in Roman Urdu as they are.
         "calculator", "mobile", "computer", "internet", "online", "doctor",
+        # Islamic terms written the same in English and Roman Urdu.
+        "tayammum", "kaffara", "kaffarah", "iddat", "iddah", "talaq", "nikah",
+        "sehri", "suhur", "iftar", "qasr", "haiz", "nifas", "tawbah", "taubah",
+        "janazah", "istinja", "niyyat", "niyyah", "sajdah", "tashahhud", "takbir",
+        "basmala", "bismillah", "adhan", "iqamah", "mahram", "khutbah", "jumma",
     })
     ENGLISH_SUFFIX = re.compile(r"(?:tion|tions|sion|ness|ment|ments|ful|fully|ously|ous|ity|ities|ible|ably|edly|ingly)$")
 
@@ -3042,6 +3047,8 @@ class RAGPipeline:
         # Seen wrong: مقدار -> "mquantity", تازہ ترین -> "tazahatrain".
         ("مقدار", "miqdar"), ("تازہ", "taaza"), ("ترین", "tareen"), ("معلومات", "maloomat"),
         ("حوالہ", "hawala"), ("تفصیلات", "tafseelat"), ("بارے", "baare"),
+        ("تیمم", "tayammum"), ("نیت", "niyyat"), ("توبہ", "tauba"), ("کفارہ", "kaffara"),
+        ("نجاست", "najasat"), ("زمین", "zameen"), ("اجازت", "ijazat"), ("فاصلے", "faasle"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):

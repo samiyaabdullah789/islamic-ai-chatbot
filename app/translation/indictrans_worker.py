@@ -327,9 +327,13 @@ CONTEXT_FIXES = [
     # Seen: "this dispensation that Allah has given" -> "اس حکم".
     (re.compile(r"\bdispensations?\b", re.I), None, re.compile(r"\bحکم\b"), "رخصت"),
     # Seen: "only by intentions" -> "صرف ارادوں سے" (niyyah is نیت).
+    # Seen: "Intend to lift ..." -> "... ختم کرنے کا ارادہ".
+    (re.compile(r"\bintend\w*\b|\bintentions?\b", re.I), None, re.compile(r"\bکا ارادہ\b"), "کی نیت"),
     (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادے\b"), "نیت"),
     (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادوں\b"), "نیتوں"),
-    (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادہ\b"), "نیت"),
+    (re.compile(r"\bintend\w*\b|\bintentions?\b", re.I), None, re.compile(r"\bارادہ\b"), "نیت"),
+    # Seen: "they must repent" -> "پچھتاوا کرنا چاہیے".
+    (re.compile(r"\brepent\w*\b|\brepentance\b", re.I), None, re.compile(r"\bپچھتاوا\b"), "توبہ"),
     # Seen: "a believing servant" -> "کوئی وفادار نوکر".
     (re.compile(r"\bbelieving (?:servant|slave)\b", re.I), None,
      re.compile(r"\bوفادار (?:نوکر|خادم|غلام)\b"), "مومن بندہ"),
