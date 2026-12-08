@@ -3026,6 +3026,12 @@ class RAGPipeline:
         ("پیروں", "pairon"), ("دھوئیں", "dhoyen"), ("دھونا", "dhona"), ("چوتھائی", "chothai"),
         ("حصہ", "hissa"), ("سر", "sar"), ("الہی", "ilahi"), ("لازمی", "lazmi"),
         ("فرائض", "faraiz"), ("والو", "walo"), ("پڑھنا", "parhna"), ("چاہتے", "chahte"),
+        # Seen wrong: بہتر -> "better", بالکل -> "balkal", محسوس -> "musukh",
+        # رخصت -> "ruxsat".
+        ("بہتر", "behtar"), ("بالکل", "bilkul"), ("محسوس", "mehsoos"), ("رخصت", "rukhsat"),
+        ("مسافر", "musafir"), ("سفر", "safar"), ("ممکن", "mumkin"), ("دوران", "dauran"),
+        ("قصوروار", "qusoorwar"), ("رحمت", "rehmat"), ("استعمال", "istemal"),
+        ("ضرورت", "zaroorat"), ("آیت", "ayat"), ("چھوڑ", "chhor"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
