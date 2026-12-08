@@ -2932,11 +2932,15 @@ class RAGPipeline:
             if re.search(english, answer, re.I) and not re.search(
                 script if urdu else roman, translated, 0 if urdu else re.I
             ):
+                print(f"[LANGUAGE] Ruling term dropped: English {english} needs "
+                      f"{script if urdu else roman}", flush=True)
                 return False
         for english, roman, script in cls.LEGAL_TERM_INTRODUCTION:
             if not re.search(english, answer, re.I) and re.search(
                 script if urdu else roman, translated, 0 if urdu else re.I
             ):
+                print(f"[LANGUAGE] Ruling term added: {script if urdu else roman} "
+                      f"but English has no {english}", flush=True)
                 return False
         return True
 
@@ -3032,6 +3036,9 @@ class RAGPipeline:
         ("مسافر", "musafir"), ("سفر", "safar"), ("ممکن", "mumkin"), ("دوران", "dauran"),
         ("قصوروار", "qusoorwar"), ("رحمت", "rehmat"), ("استعمال", "istemal"),
         ("ضرورت", "zaroorat"), ("آیت", "ayat"), ("چھوڑ", "chhor"),
+        # Seen wrong: مقدار -> "mquantity", تازہ ترین -> "tazahatrain".
+        ("مقدار", "miqdar"), ("تازہ", "taaza"), ("ترین", "tareen"), ("معلومات", "maloomat"),
+        ("حوالہ", "hawala"), ("تفصیلات", "tafseelat"), ("بارے", "baare"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):

@@ -273,6 +273,8 @@ URDU_FIXES = [
     (re.compile(r"\bزکایت\b"), "زکوٰۃ"),
     (re.compile(r"\bسنّا\b"), "سنت"),
     (re.compile(r"\bحنافی\b"), "حنفی"),
+    # Seen: suhur -> "(سہور)".
+    (re.compile(r"\b(?:سہور|سحور)\b"), "سحری"),
     (re.compile(r"\bوجب\b"), "واجب"),
     (re.compile(MADHHABS + r" (?:اسکول|مکتب فکر|مکتبہ فکر|مکتب)\b"), r"\1 مسلک"),
     (re.compile(r"\b(?:اسکول|مکتب فکر|مکتبہ فکر|مکتب) " + MADHHABS), r"\1 مسلک"),
@@ -323,6 +325,29 @@ CONTEXT_FIXES = [
      re.compile(r"\bروزے بھر"), "روزوں کی قضا کر"),
     # Seen: "this dispensation that Allah has given" -> "اس حکم".
     (re.compile(r"\bdispensations?\b", re.I), None, re.compile(r"\bحکم\b"), "رخصت"),
+    # Seen: "only by intentions" -> "صرف ارادوں سے" (niyyah is نیت).
+    (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادے\b"), "نیت"),
+    (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادوں\b"), "نیتوں"),
+    (re.compile(r"\bintentions?\b", re.I), None, re.compile(r"\bارادہ\b"), "نیت"),
+    # Seen: "a believing servant" -> "کوئی وفادار نوکر".
+    (re.compile(r"\bbelieving (?:servant|slave)\b", re.I), None,
+     re.compile(r"\bوفادار (?:نوکر|خادم|غلام)\b"), "مومن بندہ"),
+    (re.compile(r"\bhadiths?\b|\bahadith\b", re.I), None, re.compile(r"\bروایات\b"), "احادیث"),
+    # Seen: "pre-fard sunna of Fajr is two rak'ats" -> "پری فرد سنہ دو راکٹ".
+    (re.compile(r"\bpre-?\s?fard\b", re.I), None, re.compile(r"\bپری[- ]?فرد\b"), "فرض سے پہلے کی"),
+    (re.compile(r"\bpre-?\s?fard\b", re.I), None, re.compile(r"\bکا فرض سے پہلے کی\b"), "کے فرض سے پہلے کی"),
+    (re.compile(r"\bfard\b", re.I), None, re.compile(r"\bفرد\b"), "فرض"),
+    (re.compile(r"\bsunn(?:a|ah|at)\b", re.I), None, re.compile(r"\b(?:سنہ|سننا|سنا)\b"), "سنت"),
+    (re.compile(r"\brak[`'’]?a(?:t|h)?s?\b|\brakat\b", re.I), None, re.compile(r"\bراکٹوں\b"), "رکعتوں"),
+    (re.compile(r"\brak[`'’]?a(?:t|h)?s?\b|\brakat\b", re.I), None, re.compile(r"\bراکٹس?\b"), "رکعت"),
+    # Seen: "make up the missed fasts" -> "چھوٹے ہوئے روزے پورے کرنے".
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزے پورے کر"), "روزوں کی قضا کر"),
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\bروزہ پورا کر"), "روزے کی قضا کر"),
+    # Seen: "prophetic tradition" -> "پیشن گوئی کی روایت" (prophecy).
+    (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی کی روایت\b"), "حدیث"),
+    (re.compile(r"\bprophetic\b", re.I), None, re.compile(r"\bپیشن ?گوئی\b"), "نبوی"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]
