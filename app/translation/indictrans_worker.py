@@ -369,6 +369,12 @@ CONTEXT_FIXES = [
     (re.compile(r"\bstrike\b.*\b(?:earth|ground)\b", re.I), None, re.compile(r"\bمارتے ہیں\b"), "پر ہاتھ مارتے ہیں"),
     (re.compile(r"\bstrike\b.*\b(?:earth|ground)\b|\bstrike\b.*\bequivalent\b", re.I), None,
      re.compile(r"\bسے دوسری بار ٹکرائیں\b"), "پر دوسری بار ہاتھ ماریں"),
+    # Seen: "ghusl being obligatory" -> "غسل کے لازمی ہونے" (fard is فرض).
+    # Runs after the "obligatory acts" -> فرائض rules above.
+    (re.compile(r"\b(?:obligatory|fard|farz)\b", re.I), NO_WAJIB, re.compile(r"\bلازمی\b"), "فرض"),
+    # Seen: "with or without pleasure" -> "خوشی", "wet dream" -> "گیلے خواب".
+    (re.compile(r"\bpleasure\b", re.I), None, re.compile(r"\bخوشی\b"), "لذت"),
+    (re.compile(r"\bwet dreams?\b", re.I), None, re.compile(r"\bگیلے خواب(?:وں)?\b"), "احتلام"),
     # Seen: "Believers!" -> "اے ایمانو!".
     (re.compile(r"\bbelievers\b", re.I), None, re.compile(r"\bاے ایمانو\b"), "اے ایمان والو"),
 ]

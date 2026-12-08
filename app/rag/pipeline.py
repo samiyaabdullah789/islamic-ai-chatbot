@@ -789,6 +789,7 @@ class RAGPipeline:
             "rahi", "rahe", "gaya", "gayi", "gai", "mera", "meri",
             "mere", "yeh", "woh", "wo", "toot", "chhoot", "chhut",
             "jaiz", "najaiz", "sunnat", "namaaz", "roze", "rozay",
+            "par", "pe", "wajib", "farz", "qurbani", "zakat",
         }
         strong = {
             "kya", "kia", "kyun", "kion",
@@ -807,6 +808,7 @@ class RAGPipeline:
             "batayen", "bataen", "bataiye", "bataye", "btayen",
             "tareeqa", "tarika", "tareeka", "liye",
             "jata", "jati", "gaya", "gayi", "chhoot", "najaiz",
+            "kis",
         }
         matches = words & markers
         # Weak markers alone must also make up a real share of the
@@ -3082,6 +3084,10 @@ class RAGPipeline:
         # Seen wrong: دائیں -> "Daimi", کہنی -> "khanee", ختم -> "khata".
         ("دائیں", "daayen"), ("بائیں", "baayen"), ("کہنی", "kohni"), ("ختم", "khatam"),
         ("بہانے", "bahane"), ("پتھر", "pathar"), ("مساوی", "masawi"),
+        ("بسم اللہ", "Bismillah"), ("ناپاکی", "napaki"), ("ہاتھ", "haath"), ("ماریں", "maarein"),
+        # Seen wrong: معمول -> "mcmool", اخراج -> "axrija", خوشی -> "khushiy".
+        ("معمول", "mamool"), ("اخراج", "ikhraaj"), ("لذت", "lazzat"), ("احتلام", "ehtelam"),
+        ("منی", "mani"), ("جنسی", "jinsi"), ("وجہ", "wajah"), ("جگہ", "jagah"),
     )
 
     async def _transliterate_to_roman(self, urdu_text, problem=None):
