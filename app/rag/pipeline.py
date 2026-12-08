@@ -670,6 +670,10 @@ class RAGPipeline:
         "sehri", "suhur", "iftar", "qasr", "haiz", "nifas", "tawbah", "taubah",
         "janazah", "istinja", "niyyat", "niyyah", "sajdah", "tashahhud", "takbir",
         "basmala", "bismillah", "adhan", "iqamah", "mahram", "khutbah", "jumma",
+        # Seen: a correct "qurbani" rejected as an English leftover.
+        "qurbani", "udhiya", "udhiyah", "nisab", "nisaab", "aqiqah", "aqiqa",
+        "sadaqa", "sadqa", "fitrah", "fitra", "mehr", "mahr", "zakaat", "eid",
+        "tarawih", "taraweeh", "tilawat", "itikaf", "aitkaf", "umra", "makrooh",
     })
     ENGLISH_SUFFIX = re.compile(r"(?:tion|tions|sion|ness|ment|ments|ful|fully|ously|ous|ity|ities|ible|ably|edly|ingly)$")
 
