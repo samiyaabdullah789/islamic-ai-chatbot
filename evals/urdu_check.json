@@ -1,15 +1,25 @@
 {
-  "description": "Urdu and Roman Urdu translation check: 5 Urdu + 5 Roman Urdu questions.",
+  "description": "Urdu and Roman Urdu translation check, round 2: 10 Urdu + 10 Roman Urdu new questions (previous 10 passed 10/10, see git history).",
   "questions": [
-    "مسلمان کو اپنے بھائی کے لیے کیا پسند کرنا چاہیے؟",
-    "غصے کے بارے میں نبی ﷺ نے کیا نصیحت کی؟",
-    "اسلام میں سب سے بڑے گناہ کون سے ہیں؟",
-    "کیا بھول کر کھانے پینے سے روزہ ٹوٹ جاتا ہے؟",
-    "کیا غیر مسلم کو زکوٰۃ دی جا سکتی ہے؟",
-    "islam ke paanch arkan kya hain?",
-    "Nabi ke mutabiq asal taaqatwar kaun hai?",
-    "kya witr namaz wajib hai ya sunnat?",
-    "ghusl kaise karte hain?",
-    "wuzu kin cheezon se toot jata hai?"
+    "نماز کے لیے وضو کیوں ضروری ہے؟",
+    "فجر کی نماز میں کتنی رکعتیں ہیں؟",
+    "روزے کی حالت میں دوا لینے کا کیا حکم ہے؟",
+    "رمضان کا روزہ چھوٹ جائے تو کیا کرنا چاہیے؟",
+    "زکوٰۃ کس پر فرض ہے؟",
+    "حج کس پر فرض ہے؟",
+    "نکاح کے لیے گواہ کتنے ضروری ہیں؟",
+    "والدین کے ساتھ حسن سلوک کے بارے میں حدیث کیا کہتی ہے؟",
+    "جمعہ کے دن کی کیا فضیلت ہے؟",
+    "سچ بولنے کا کیا اجر ہے؟",
+    "namaz qasr kab karte hain?",
+    "kya haiz mein roza rakh sakte hain?",
+    "sehri na kar sakein to roza ho jata hai?",
+    "zakat kitni deni hoti hai?",
+    "kya sone ke zewar par zakat hai?",
+    "nikah ka sunnat tareeqa kya hai?",
+    "talaq ke baad iddat kitni hoti hai?",
+    "jhoot bolne ke bare mein hadees kya kehti hai?",
+    "padosi ke kya haqooq hain?",
+    "tayammum kab kar sakte hain?"
   ]
 }
