@@ -113,6 +113,13 @@ def _onnx_shim():
         sys.modules[module_name] = module
 
 
+def _device_for(name):
+    """The Urdu -> English model only runs the back-translation check, so it
+    stays on the CPU and leaves ~0.8 GB of the 11 GB card to qwen (seen:
+    10608 MiB used with both models on the GPU, qwen prompt reading slowed)."""
+    return "cpu" if name == UR_EN_MODEL else DEVICE
+
+
 def _load(name):
     with _lock:
         if name not in _loaded:
@@ -120,13 +127,14 @@ def _load(name):
             _onnx_shim()
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
+            device = _device_for(name)
             tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
             model = AutoModelForSeq2SeqLM.from_pretrained(
                 name, trust_remote_code=True
-            ).to(DEVICE)
+            ).to(device)
             model.eval()
             _loaded[name] = (tokenizer, model, _processor_class()(inference=True))
-            log(f"Loaded {name} on {DEVICE} in {time.perf_counter() - start:.2f}s")
+            log(f"Loaded {name} on {device} in {time.perf_counter() - start:.2f}s")
         return _loaded[name]
 
 
@@ -194,7 +202,7 @@ def _generate(batch, tokenizer, model, processor, tgt_lang, num_beams=5):
 
     inputs = tokenizer(
         batch, truncation=True, padding="longest", return_tensors="pt"
-    ).to(DEVICE)
+    ).to(model.device)
     with torch.no_grad():
         output = model.generate(**inputs, num_beams=num_beams, max_length=256)
     decoded = tokenizer.batch_decode(
