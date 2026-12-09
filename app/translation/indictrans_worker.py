@@ -583,6 +583,7 @@ def main():
     sys.stdout = sys.stderr
     log(f"Worker ready (device={DEVICE})")
     for line in sys.stdin:
+        request = None
         line = line.strip()
         if not line:
             continue
@@ -594,6 +595,29 @@ def main():
         # ensure_ascii keeps the pipe ASCII-only, whatever the Windows code page.
         replies.write(json.dumps(reply, ensure_ascii=True) + "\n")
         replies.flush()
+        _free_gpu_cache(request.get("op") if isinstance(request, dict) else None)
+
+
+def _free_gpu_cache(op):
+    """Give PyTorch's cached GPU memory back after each request.
+
+    qwen (Ollama) shares the 11 GB card; when the card fills, Windows moves
+    work to system RAM and qwen slows ~5x (seen: 11035 MiB used, prompt
+    reading 870 -> 140 tok/s). The models stay loaded; only the cache goes.
+    """
+    if not str(DEVICE).startswith("cuda") or op == "ping":
+        return
+    try:
+        import torch
+
+        torch.cuda.empty_cache()
+        if op == "to_urdu":
+            log(
+                f"GPU memory: {torch.cuda.memory_allocated() / 2**20:.0f} MiB in use, "
+                f"{torch.cuda.memory_reserved() / 2**20:.0f} MiB reserved"
+            )
+    except Exception as error:  # never let this break a reply
+        log(f"GPU cache not freed: {error}")
 
 
 if __name__ == "__main__":
