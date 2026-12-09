@@ -321,7 +321,8 @@ TERMS = [
 TERM_PATTERN = re.compile(
     r"\b(?:" + "|".join(f"({pattern})" for pattern, _ in TERMS) + r")\b", re.I
 )
-PLACEHOLDER = re.compile(r"<\s*ID\s*(\d+)\s*>")
+# IndicTrans2 often drops the closing ">" ("<ID1 میں ..."), so it is optional.
+PLACEHOLDER = re.compile(r"<\s*ID\s*(\d+)(?:\s*>)?")
 
 
 def protect_terms(text):
