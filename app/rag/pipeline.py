@@ -420,6 +420,14 @@ class RAGPipeline:
         "balgham": "phlegm", "nakhun": "nails", "nakhoon": "nails",
         "baal": "hair", "chotiyan": "braids", "bhool": "forget",
         "bhool kar": "forgetfully", "jaan bujh kar": "intentionally",
+        # Seen: "jaan boojh kar roza torne" rewritten as "fasting without understanding".
+        "jaan boojh kar": "intentionally", "jan boojh kar": "intentionally",
+        "jan bujh kar": "intentionally", "jaan bhooj kar": "intentionally",
+        "janboojh kar": "intentionally", "jaanbujh kar": "intentionally",
+        "torna": "to break", "torne": "breaking", "tor dena": "to break",
+        "tor diya": "broke", "tora": "broke", "tod": "break", "todna": "to break",
+        "kaffara": "expiation (kaffara)", "kaffarah": "expiation (kaffara)",
+        "kaffara kya": "what is the expiation (kaffara)",
         "khana": "eat / food", "khane": "eat / food", "peena": "drink", "pee": "drink",
         "toot": "break (invalidate)", "tootna": "break (invalidate)",
         "toot jata": "break (invalidate)", "qaza": "make up (a missed act)",
@@ -2979,7 +2987,8 @@ class RAGPipeline:
     )
     # Terms a translation must not add when the English does not say them.
     LEGAL_TERM_INTRODUCTION = (
-        (r"\b(?:fard|farz|obligatory|compulsory|mandatory)\b", r"\bfar[dz]\b", r"فرض"),
+        (r"\b(?:fard|farz|obligatory|compulsory|mandatory)\b|\b(?:personal|communal) obligations?\b",
+         r"\bfar[dz]\b", r"فرض"),
         (r"\bharam\b|\bforbidden\b|\bprohibited\b|\bunlawful\b", r"\bh(?:a|aa)ram\b", r"حرام"),
         # Seen: "five obligatory prayers" -> "پانچ دعائیں واجب" (fard became wajib).
         (r"\bwajib\b|\bnecessary\b|\boperationally\b", r"\bw(?:a|aa)jib\b", r"واجب"),
@@ -3127,6 +3136,18 @@ class RAGPipeline:
         ("طویل", "taweel"), ("حوصلہ افزائی", "hausla afzai"), ("اپنا", "apna"), ("اپنے", "apne"),
         ("مخصوص", "makhsoos"), ("تعین", "taayyun"), ("عالمگیر", "aalamgeer"),
         ("جزوی", "juzwi"), ("متنوع", "mutanawwe"), ("نوعیت", "nauiyat"), ("تعمیل", "taameel"),
+        # Glossary words from the IndicTrans2 fiqh glossary.
+        ("جوف", "jauf"), ("فدیہ", "fidya"), ("نصاب", "nisab"), ("عمرہ", "Umrah"), ("نذر", "nazr"),
+        ("ناجائز", "najaiz"), ("حرام", "haram"), ("حلال", "halal"), ("مکروہ", "makrooh"),
+        ("تحریمی", "tahreemi"), ("تنزیہی", "tanzeehi"), ("مستحب", "mustahab"), ("سنتِ", "sunnat-e"),
+        ("مؤکدہ", "muakkada"), ("محرم", "mahram"), ("مہر", "mehr"), ("عدت", "iddat"),
+        ("طلاق", "talaq"), ("طلاقِ", "talaq-e"), ("رجعی", "rajee"), ("بائن", "bain"),
+        ("کافر", "kafir"), ("شرک", "shirk"), ("غیبت", "gheebat"), ("بدعت", "bidat"),
+        ("فقہاء", "fuqaha"), ("شرعی", "shari"), ("اصول", "usool"), ("اجماع", "ijma"),
+        ("قیاس", "qiyas"), ("صحیح", "sahih"), ("سجدۂ", "sajda-e"), ("سہو", "sahw"),
+        ("جنابت", "janabat"), ("پاک", "paak"), ("نفاس", "nifas"), ("استحاضہ", "istihaza"),
+        ("مذی", "mazi"), ("موزے", "moze"), ("ستر", "satar"), ("اذان", "azan"),
+        ("فرضِ", "farz-e"), ("عین", "ain"), ("کفایہ", "kifaya"), ("باطل", "batil"), ("لازم", "lazim"),
         ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),
         ("ذریعہ", "zariya"), ("ذریعے", "zariye"), ("عام", "aam"), ("کیونکہ", "kyunke"),
         ("ٹریڈنگ", "trading"), ("کریپٹوکرنسی", "cryptocurrency"), ("کرپٹو", "crypto"),

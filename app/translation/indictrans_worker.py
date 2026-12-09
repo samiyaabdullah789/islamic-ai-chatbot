@@ -241,9 +241,12 @@ TERMS = [
     (r"call to prayer", "اذان"),
     (r"communal obligation", "فرضِ کفایہ"),
     (r"personal obligation", "فرضِ عین"),
-    (r"(?:body|bodily) cavity", "جوف"),
+    (r"(?:body|bodily) cavit(?:y|ies)", "جوف"),
     (r"expiatory payments?", "فدیہ"),
-    (r"expiation", "کفارہ"),
+    (r"expiations?", "کفارہ"),
+    (r"kaff(?:a|aa)ra(?:h|t)?", "کفارہ"),
+    # "make up (qada')" -> "قضا (قادا)" when the Arabic word was not protected.
+    (r"qa(?:dh?|z)a", "قضا"),
     (r"zakatable\s?-?\s?minimum", "نصاب"),
     (r"lesser pilgrimage", "عمرہ"),
     (r"pilgrimage", "حج"),
@@ -254,6 +257,7 @@ TERMS = [
     (r"prohibitively disliked", "مکروہ تحریمی"),
     (r"(?:slightly|somewhat|mildly) disliked", "مکروہ تنزیہی"),
     (r"disliked", "مکروہ"),
+    (r"recommended", "مستحب"),
     (r"(?:confirmed|emphasized|emphasised) sunnah?", "سنتِ مؤکدہ"),
     (r"unmarriageable kin", "محرم"),
     (r"dowry", "مہر"),
@@ -377,6 +381,10 @@ URDU_FIXES = [
     (re.compile(r"\b(?:ذکا|زکا|زکوٰۃ|زکات) ?قابل کم از کم\b"), "زکوٰۃ کا نصاب"),
     # Seen (glossary check): "fast" -> "فاسٹ", Isha -> "ایشا", "باطل نہیں بناتا".
     (re.compile(r"\bفاسٹ\b"), "روزہ"),
+    # Seen: "an expiation would not be due" -> "کفارہ واجب الادا نہیں" (adds wajib).
+    (re.compile(r"\bواجب الادا\b"), "لازم"),
+    # Moses leaves the apostrophe of "qada'" behind: "قضا '".
+    (re.compile(r"(قضا|کفارہ) ?['’]"), r"\1"),
     (re.compile(r"\bایشا\b"), "عشاء"),
     (re.compile(r"\bباطل نہیں بنات([اےی])\b"), r"باطل نہیں کرت\1"),
     (re.compile(r"\bباطل بنات([اےی])\b"), r"باطل کر دیت\1"),
