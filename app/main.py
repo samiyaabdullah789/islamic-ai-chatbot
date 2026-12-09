@@ -58,7 +58,9 @@ async def _warm_up() -> None:
                 json={
                     "model": settings.LLM_MODEL,
                     "messages": [],
-                    "keep_alive": "30m",
+                    # -1 = never unload qwen. Reloaded later, it may not fit fully on the
+                    # GPU next to IndicTrans and runs ~3x slower partly on the CPU.
+                    "keep_alive": -1,
                     # Same context size as chat requests; otherwise Ollama
                     # reloads the model (~7 s) on the first question.
                     "options": {"num_ctx": settings.OLLAMA_NUM_CTX},

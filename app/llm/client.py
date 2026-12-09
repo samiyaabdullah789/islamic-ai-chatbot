@@ -45,7 +45,9 @@ class OllamaClient:
             "model": model,
             "messages": messages,
             "stream": False,
-            "keep_alive": "30m",
+            # -1 = never unload qwen. Reloaded later, it may not fit fully on the
+            # GPU next to IndicTrans and runs ~3x slower partly on the CPU.
+            "keep_alive": -1,
             "options": options,
         }
         # Only thinking models accept the "think" switch; others (gemma3)
