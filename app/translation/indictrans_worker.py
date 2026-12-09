@@ -147,21 +147,56 @@ def _translate(sentences, name, src_lang, tgt_lang, protect=False):
         else:
             out[index] = restored
     if retry:
-        log(f"Placeholders lost in {len(retry)} sentence(s); translating them plainly")
-        plain = _generate([batch[i] for i in retry], tokenizer, model, processor, tgt_lang)
-        for index, text in zip(retry, plain):
-            out[index] = text
+        # Second try before giving up the terms: shorter pieces (split at
+        # , ; :) keep their placeholders more often; a sentence with no such
+        # break is tried again with greedy decoding.
+        still_lost = []
+        for index in retry:
+            restored = _retry_protected(
+                sentences[index], tokenizer, model, processor, src_lang, tgt_lang
+            )
+            if restored is None:
+                still_lost.append(index)
+            else:
+                out[index] = restored
+        log(
+            f"Placeholders lost in {len(retry)} sentence(s); "
+            f"{len(retry) - len(still_lost)} kept on retry, "
+            f"{len(still_lost)} translated plainly"
+        )
+        if still_lost:
+            plain = _generate([batch[i] for i in still_lost], tokenizer, model, processor, tgt_lang)
+            for index, text in zip(still_lost, plain):
+                out[index] = text
     return out
 
 
-def _generate(batch, tokenizer, model, processor, tgt_lang):
+CLAUSE_BREAK = re.compile(r"(?<=[,;:])\s+")
+
+
+def _retry_protected(sentence, tokenizer, model, processor, src_lang, tgt_lang):
+    """Translate one sentence again with placeholders; None if lost again."""
+    clauses = [part for part in CLAUSE_BREAK.split(str(sentence)) if part.strip()]
+    beams = 5 if len(clauses) > 1 else 1
+    batch = processor.preprocess_batch(clauses, src_lang=src_lang, tgt_lang=tgt_lang)
+    protected = [protect_terms(text) for text in batch]
+    out = _generate(
+        [text for text, _ in protected], tokenizer, model, processor, tgt_lang, num_beams=beams
+    )
+    restored = [restore_terms(text, terms) for (_, terms), text in zip(protected, out)]
+    if any(text is None for text in restored):
+        return None
+    return " ".join(restored)
+
+
+def _generate(batch, tokenizer, model, processor, tgt_lang, num_beams=5):
     import torch
 
     inputs = tokenizer(
         batch, truncation=True, padding="longest", return_tensors="pt"
     ).to(DEVICE)
     with torch.no_grad():
-        output = model.generate(**inputs, num_beams=5, max_length=256)
+        output = model.generate(**inputs, num_beams=num_beams, max_length=256)
     decoded = tokenizer.batch_decode(
         output, skip_special_tokens=True, clean_up_tokenization_spaces=True
     )
@@ -188,6 +223,53 @@ def split_sentences(text):
 # Matched on Moses-tokenised English, where "Shafi'i" is "Shafi 'i".
 Q = r"\s?['\u2019`]?\s?"  # optional apostrophe, as Moses leaves it
 TERMS = [
+    # Fiqh phrases scripts/glossary_check.py showed IndicTrans2 getting wrong
+    # (body cavity -> کھوپڑی, expiation -> معافی, dowry -> جہیز ...).
+    # Longer phrases first: the first alternative that matches wins.
+    (r"prostrations? of forgetfulness", "سجدۂ سہو"),
+    (r"dry ablution", "تیمم"),
+    (r"(?:ritual |purificatory )?ablution", "وضو"),
+    (r"(?:ritual|purificatory) bath", "غسل"),
+    (r"major ritual impurity", "جنابت"),
+    (r"ritually pure", "پاک"),
+    (r"post\s?-?\s?natal bleeding|postnatal bleeding", "نفاس"),
+    (r"(?:irregular|abnormal) bleeding", "استحاضہ"),
+    (r"pre\s?-?\s?(?:seminal|sexual|ejaculatory) fluid", "مذی"),
+    (r"(?:valid )?footgear|leather socks|khuffs?", "موزے"),
+    (r"nakedness", "ستر"),
+    (r"cycles? of prayer", "رکعت"),
+    (r"call to prayer", "اذان"),
+    (r"communal obligation", "فرضِ کفایہ"),
+    (r"personal obligation", "فرضِ عین"),
+    (r"(?:body|bodily) cavity", "جوف"),
+    (r"expiatory payments?", "فدیہ"),
+    (r"expiation", "کفارہ"),
+    (r"zakatable\s?-?\s?minimum", "نصاب"),
+    (r"lesser pilgrimage", "عمرہ"),
+    (r"pilgrimage", "حج"),
+    (r"religious vow|vow", "نذر"),
+    (r"impermissible", "ناجائز"),
+    (r"unlawful", "حرام"),
+    (r"lawful", "حلال"),
+    (r"prohibitively disliked", "مکروہ تحریمی"),
+    (r"(?:slightly|somewhat|mildly) disliked", "مکروہ تنزیہی"),
+    (r"disliked", "مکروہ"),
+    (r"(?:confirmed|emphasized|emphasised) sunnah?", "سنتِ مؤکدہ"),
+    (r"unmarriageable kin", "محرم"),
+    (r"dowry", "مہر"),
+    (r"waiting period", "عدت"),
+    (r"irrevocable divorce", "طلاقِ بائن"),
+    (r"revocable divorce", "طلاقِ رجعی"),
+    (r"disbelievers?|unbelievers?", "کافر"),
+    (r"polytheism", "شرک"),
+    (r"backbiting", "غیبت"),
+    (r"(?:reprehensible )?innovation", "بدعت"),
+    (r"jurists", "فقہاء"),
+    (r"sacred law", "شریعت"),
+    (r"legal standard", "شرعی اصول"),
+    (r"consensus", "اجماع"),
+    (r"analogical reasoning|analogy", "قیاس"),
+    (r"rigorously authentic", "صحیح"),
     (r"wudh?u|wuzu|wudoo", "وضو"),
     (r"ghusl", "غسل"),
     (r"tayammum", "تیمم"),
@@ -292,6 +374,11 @@ URDU_FIXES = [
     # Seen: nisab -> "نساب", "zakatable minimum" -> "ذکا قابل کم از کم".
     (re.compile(r"\bنساب\b"), "نصاب"),
     (re.compile(r"\b(?:ذکا|زکا|زکوٰۃ|زکات) ?قابل کم از کم\b"), "زکوٰۃ کا نصاب"),
+    # Seen (glossary check): "fast" -> "فاسٹ", Isha -> "ایشا", "باطل نہیں بناتا".
+    (re.compile(r"\bفاسٹ\b"), "روزہ"),
+    (re.compile(r"\bایشا\b"), "عشاء"),
+    (re.compile(r"\bباطل نہیں بنات([اےی])\b"), r"باطل نہیں کرت\1"),
+    (re.compile(r"\bباطل بنات([اےی])\b"), r"باطل کر دیت\1"),
     # "رسمی غسل (غسل)" -> "رسمی غسل"
     (re.compile(r"(\S+) \(\1\)"), r"\1"),
 ]
@@ -432,6 +519,13 @@ CONTEXT_FIXES = [
     (re.compile(r"\bablution\b|\bwud?h?u\b|\bwuzu\b", re.I),
      re.compile(r"\bghusl\b|\bbath|\bshower\b|\bwhole body\b|\bjanabah?\b|\bmenstru", re.I),
      re.compile(r"\bغسل\b"), "وضو"),
+    # Seen when placeholders were lost: Fajr -> "فرج"/"فخر", "without ablution"
+    # -> "بغیر صابن", "render the fast invalid" -> "غلط نہیں بناتا".
+    (re.compile(r"\bfajr\b", re.I), None, re.compile(r"\b(?:فرج|فخر)\b"), "فجر"),
+    (re.compile(r"\bablution\b|\bwud?h?u\b", re.I), re.compile(r"\bsoap", re.I),
+     re.compile(r"\bصابن\b"), "وضو"),
+    (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط نہیں بنات([اےی])\b"), r"باطل نہیں کرت\1"),
+    (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط (ہے|ہوگی|ہوگا|ہو جاتی|ہو جاتا)"), r"باطل \1"),
     # Seen: "a clot of blood" -> "خون کا جمنہ".
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bخون کا جمنہ\b"), "جما ہوا خون"),
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bجمنہ\b"), "لوتھڑا"),
