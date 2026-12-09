@@ -270,6 +270,8 @@ URDU_FIXES = [
     # Sound spellings seen when a sentence was translated without placeholders.
     (re.compile(r"\bشافی\b"), "شافعی"),
     (re.compile(r"\b(?:ووڈو|وڈو|وودو)\b"), "وضو"),
+    # Seen: "qibla" -> "کبلہ".
+    (re.compile(r"\bکبلہ\b"), "قبلہ"),
     (re.compile(r"\b(?:گھوسل|غوسل)\b"), "غسل"),
     (re.compile(r"\bودر\b"), "وتر"),
     (re.compile(r"\bزکایت\b"), "زکوٰۃ"),
@@ -433,6 +435,10 @@ CONTEXT_FIXES = [
     # Seen: "a clot of blood" -> "خون کا جمنہ".
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bخون کا جمنہ\b"), "جما ہوا خون"),
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bجمنہ\b"), "لوتھڑا"),
+    # Seen: "such a prayer would have to be made up" -> "نماز کو بنانا پڑے گا".
+    (re.compile(r"\bmake\s?-?\s?ups?\b|\bmade up\b|\bmaking up\b", re.I), None,
+     re.compile(r"\b(نماز|نمازوں|نمازیں|روزہ|روزے|روزوں)(?: کو)? (?:بنانا|بنانی|بنانے) (پڑے|پڑیں|ہو|ہوں) ?گ[اےی]"),
+     lambda m: m.group(1) + " کی قضا کرنی " + ("پڑے گی" if m.group(2).startswith("پڑ") else "ہوگی")),
 ]
 
 
