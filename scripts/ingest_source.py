@@ -19,6 +19,11 @@ Usage (from the project root, venv active, Ollama running):
         back to "pending", then ingest it. This is the only option that
         changes a database record, and only for such sources.
 
+    python -m scripts.ingest_source --add "IslamQA - Arij Canada" data/sources/new_sources/file.json
+        Register a new JSON file as a source (the name is what the chatbot
+        shows under answers), then ingest it. No Swagger needed. Refused if
+        the file is missing or already registered. Stop the backend first.
+
 Source 1 (Sahih al-Bukhari) is always refused, as in the API.
 """
 
@@ -77,6 +82,30 @@ async def check_ollama() -> None:
             "is available on the LLM_BASE_URL in .env."
         )
     print(f"Ollama embeddings OK ({len(vectors[0])} dimensions)")
+
+
+def add_source(name: str, file_path: str) -> int | None:
+    """Register a source the same way as POST /api/v1/sources. Returns its id."""
+    from app.services.source_service import source_service
+
+    file_path = file_path.strip().replace("\\", "/")
+    if not resolve_path(file_path).is_file():
+        print(f"File not found: {file_path}")
+        return None
+    db = SessionLocal()
+    try:
+        for source in source_repository.get_all(db=db):
+            if str(source.file_path).replace("\\", "/") == file_path:
+                print(
+                    f"This file is already registered as source {source.id} "
+                    f"({source.name}). Not added again."
+                )
+                return None
+        source = source_service.register_source(db=db, name=name, file_path=file_path)
+        print(f"Registered source {source.id}: {source.name}")
+        return source.id
+    finally:
+        db.close()
 
 
 async def ingest_one(source_id: int, reset_missing: bool) -> bool:
@@ -139,7 +168,19 @@ async def main() -> None:
         action="store_true",
         help="Re-ingest sources marked completed/processing that have 0 chunks",
     )
+    parser.add_argument(
+        "--add",
+        nargs=2,
+        metavar=("NAME", "FILE"),
+        help="Register a new JSON file as a source, then ingest it",
+    )
     args = parser.parse_args()
+
+    if args.add:
+        source_id = add_source(*args.add)
+        if source_id is None:
+            return
+        args.source_ids.append(source_id)
 
     if args.status or not args.source_ids:
         print_status()
