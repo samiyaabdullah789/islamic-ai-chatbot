@@ -235,6 +235,19 @@ TERMS = [
     # (body cavity -> کھوپڑی, expiation -> معافی, dowry -> جہیز ...).
     # Longer phrases first: the first alternative that matches wins.
     (r"prostrations? of forgetfulness", "سجدۂ سہو"),
+    # Second glossary_check round: the 15 terms still translated loosely.
+    (r"funeral prayers?|janazah? prayers?", "نمازِ جنازہ"),
+    (r"friday (?:sermon|khutbah?)", "جمعہ کا خطبہ"),
+    (r"sermons?|khutbah?", "خطبہ"),
+    (r"congregational prayers?", "باجماعت نماز"),
+    (r"prostrations?|sajdah?", "سجدہ"),
+    (r"bowing|ruku", "رکوع"),
+    (r"minor (?:ritual )?impurity", "حدث"),
+    (r"filth|najas(?:a|ah)", "نجاست"),
+    (r"marriage contract|contract of marriage|nikah?", "نکاح"),
+    (r"(?:marriage |legal )?guardians?", "ولی"),
+    (r"(?:baseless )?misgivings|waswas(?:a|ah)?", "وسوسے"),
+    (r"oaths?", "قسم"),
     (r"dry ablution", "تیمم"),
     (r"(?:ritual |purificatory )?ablution", "وضو"),
     (r"(?:ritual|purificatory) bath", "غسل"),
@@ -556,6 +569,10 @@ CONTEXT_FIXES = [
     (re.compile(r"\bfeed\w*\b.*\b(?:unfortunate|needy|poor|underprivileged)\b", re.I), None,
      re.compile(r"\b(?:بدقسمت|پسماندہ|ضرورت مند)(?: (?:افراد|لوگوں|لوگ))?\b"), "مسکین"),
     (re.compile(r"\bzih(?:a|aa)r\b", re.I), None, re.compile(r"\b(?:زیہار|زہار|ظہر)\b"), "ظہار"),
+    # Second glossary_check round: "This hadith is weak" -> "کمزور",
+    # "the prayer is shortened during travel" -> "مختصر".
+    (re.compile(r"\bhadith|\bnarrations?\b|\bchains?\b", re.I), None, re.compile(r"\bکمزور\b"), "ضعیف"),
+    (re.compile(r"\bshorten", re.I), re.compile(r"\bsurah|\brecit", re.I), re.compile(r"\bمختصر\b"), "قصر"),
     # Seen: "a clot of blood" -> "خون کا جمنہ".
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bخون کا جمنہ\b"), "جما ہوا خون"),
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bجمنہ\b"), "لوتھڑا"),
