@@ -231,6 +231,14 @@
     unicode-bidi: plaintext;
   }
   textarea:focus { outline: none; border-color: var(--accent); }
+  #madhhab {
+    font: inherit;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
   .placeholder {
     margin: auto;
     color: var(--muted);
@@ -267,6 +275,13 @@
   </div>
   <div class="error-bar" id="errorBar"></div>
   <form id="form">
+    <select id="madhhab" title="Madhhab">
+      <option value="">General</option>
+      <option value="Hanafi">Hanafi</option>
+      <option value="Shafi'i">Shafi'i</option>
+      <option value="Maliki">Maliki</option>
+      <option value="Hanbali">Hanbali</option>
+    </select>
     <textarea id="input" rows="1" placeholder="Ask a question..." disabled></textarea>
     <button class="primary" id="send" disabled>Send</button>
   </form>
@@ -292,6 +307,11 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+// Madhhab choice is kept in this browser between visits.
+$("madhhab").value = localStorage.getItem("madhhab") || "";
+$("madhhab").addEventListener("change", () =>
+  localStorage.setItem("madhhab", $("madhhab").value));
 
 async function api(path, options = {}) {
   const res = await fetch(API + path, {
@@ -631,7 +651,11 @@ async function sendMessage() {
   try {
     const result = await api("/chat", {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, message: text }),
+      body: JSON.stringify({
+        conversation_id: conversationId,
+        message: text,
+        madhhab: $("madhhab").value || null,
+      }),
     });
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     thinking.remove();
