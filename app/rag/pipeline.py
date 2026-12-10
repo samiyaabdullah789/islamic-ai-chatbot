@@ -422,6 +422,10 @@ class RAGPipeline:
         "bhool kar": "forgetfully", "jaan bujh kar": "intentionally",
         # Seen: "jaan boojh kar roza torne" rewritten as "fasting without understanding".
         "jaan boojh kar": "intentionally", "jan boojh kar": "intentionally",
+        "sone": "sleeping (or gold only if about money, zakat or jewellery)",
+        "sona": "to sleep (or gold only if about money, zakat or jewellery)",
+        "so jaye": "falls asleep", "so jata": "falls asleep", "sote": "while sleeping",
+        "neend": "sleep",
         "jan bujh kar": "intentionally", "jaan bhooj kar": "intentionally",
         "janboojh kar": "intentionally", "jaanbujh kar": "intentionally",
         "torna": "to break", "torne": "breaking", "tor dena": "to break",
@@ -475,6 +479,12 @@ class RAGPipeline:
         "جھوٹ": "lie", "انعام": "reward", "ثواب": "reward (thawab)", "اجر": "reward",
         "گناہ": "sin", "نماز": "prayer (salah)", "روزہ": "fast", "روزے": "fast",
         "روزوں": "fasts", "وضو": "wudu (ablution)", "غسل": "ghusl (ritual bath)",
+        # Seen: "کیا سونے سے وضو ٹوٹ جاتا ہے؟" rewritten as "washing with water"
+        # (سونا is both "to sleep" and "gold").
+        "سونے": "sleeping (or gold only if the question is about money, zakat or jewellery)",
+        "سونا": "to sleep (or gold only if the question is about money, zakat or jewellery)",
+        "سو جائے": "falls asleep", "سو جاتا": "falls asleep", "سوتے": "while sleeping",
+        "نیند": "sleep",
         "حیض": "menstruation (menses)", "خون": "blood", "بلغم": "phlegm",
         "ناخن": "nails", "بھول": "forget", "قضا": "make up (a missed act)",
         "سفر": "travel", "قصر": "shorten (prayer)", "جمعہ": "Friday prayer",
@@ -3148,6 +3158,13 @@ class RAGPipeline:
         ("جنابت", "janabat"), ("پاک", "paak"), ("نفاس", "nifas"), ("استحاضہ", "istihaza"),
         ("مذی", "mazi"), ("موزے", "moze"), ("ستر", "satar"), ("اذان", "azan"),
         ("فرضِ", "farz-e"), ("عین", "ain"), ("کفایہ", "kifaya"), ("باطل", "batil"), ("لازم", "lazim"),
+        # Seen wrong (kaffara answer): ساٹھ -> "saatthe", لگاتار -> "lagatara",
+        # مشتمل -> "mashamil", اکثریت -> "akthariyat", بدقسمت -> "badqasamt".
+        ("ساٹھ", "saath"), ("لگاتار", "lagatar"), ("مشتمل", "mushtamil"), ("اکثریت", "aksariyat"),
+        ("نظریہ", "nazariya"), ("مسکین", "miskeen"), ("مسکینوں", "miskeenon"), ("غلام", "ghulam"),
+        ("آزاد", "azad"), ("ناممکن", "namumkin"), ("مہینوں", "mahinon"), ("ماہ", "maah"),
+        ("کھلانا", "khilana"), ("توڑنے", "torne"), ("توڑنا", "torna"), ("ظہار", "zihar"),
+        ("پسماندہ", "pasmanda"), ("افراد", "afraad"), ("نیند", "neend"),
         ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),
         ("ذریعہ", "zariya"), ("ذریعے", "zariye"), ("عام", "aam"), ("کیونکہ", "kyunke"),
         ("ٹریڈنگ", "trading"), ("کریپٹوکرنسی", "cryptocurrency"), ("کرپٹو", "crypto"),

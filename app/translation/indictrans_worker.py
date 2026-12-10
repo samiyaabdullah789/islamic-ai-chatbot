@@ -543,6 +543,11 @@ CONTEXT_FIXES = [
      re.compile(r"\bصابن\b"), "وضو"),
     (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط نہیں بنات([اےی])\b"), r"باطل نہیں کرت\1"),
     (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط (ہے|ہوگی|ہوگا|ہو جاتی|ہو جاتا)"), r"باطل \1"),
+    # Seen (kaffara answer): "feed sixty unfortunate" -> "ساٹھ بدقسمت",
+    # "Zihar" -> "زیہار".
+    (re.compile(r"\bfeed\w*\b.*\b(?:unfortunate|needy|poor|underprivileged)\b", re.I), None,
+     re.compile(r"\b(?:بدقسمت|پسماندہ|ضرورت مند)(?: (?:افراد|لوگوں|لوگ))?\b"), "مسکین"),
+    (re.compile(r"\bzih(?:a|aa)r\b", re.I), None, re.compile(r"\b(?:زیہار|زہار|ظہر)\b"), "ظہار"),
     # Seen: "a clot of blood" -> "خون کا جمنہ".
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bخون کا جمنہ\b"), "جما ہوا خون"),
     (re.compile(r"\bclots?\b", re.I), None, re.compile(r"\bجمنہ\b"), "لوتھڑا"),
