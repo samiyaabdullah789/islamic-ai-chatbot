@@ -398,6 +398,13 @@ URDU_FIXES = [
     (re.compile(r"\bباطل بنات([اےی])\b"), r"باطل کر دیت\1"),
     # "رسمی غسل (غسل)" -> "رسمی غسل"
     (re.compile(r"(\S+) \(\1\)"), r"\1"),
+    # Seen (sleep answer): "reclining or lying down" -> "لیٹے ہوئے یا لیٹے ہوئے".
+    # Not "دو یا دو سے زیادہ" (two or more).
+    (re.compile(r"\b(\S+(?: \S+)?) یا \1\b(?! (?:سے|کے|کی|کا)\b)"), r"\1"),
+    # Seen: "وضو′ باطل" - a stray prime left after a word.
+    (re.compile(r"(?<=[\u0600-\u06FF])\s?\u2032"), ""),
+    # Seen: "یہ'غیر مستحکم'نیند" - quotes glued to the words around them.
+    (re.compile(r"([\u0600-\u06FF])\s?['‘’]([^'‘’\n]{1,40}?)['‘’]\s?([\u0600-\u06FF])"), r"\1 '\2' \3"),
 ]
 
 
@@ -542,7 +549,8 @@ CONTEXT_FIXES = [
     (re.compile(r"\bablution\b|\bwud?h?u\b", re.I), re.compile(r"\bsoap", re.I),
      re.compile(r"\bصابن\b"), "وضو"),
     (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط نہیں بنات([اےی])\b"), r"باطل نہیں کرت\1"),
-    (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط (ہے|ہوگی|ہوگا|ہو جاتی|ہو جاتا)"), r"باطل \1"),
+    # Seen (sleep answer): "wudu is not invalidated" -> "وضو غلط نہیں ہے".
+    (re.compile(r"\binvalid", re.I), None, re.compile(r"\bغلط (نہیں )?(ہے|ہوگی|ہوگا|ہو جاتی|ہو جاتا|ہوتی|ہوتا)"), r"باطل \1\2"),
     # Seen (kaffara answer): "feed sixty unfortunate" -> "ساٹھ بدقسمت",
     # "Zihar" -> "زیہار".
     (re.compile(r"\bfeed\w*\b.*\b(?:unfortunate|needy|poor|underprivileged)\b", re.I), None,
