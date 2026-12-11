@@ -2739,6 +2739,9 @@ class RAGPipeline:
             name = " ".join(str(metadata.get("source_name") or "").split())
             # "SeekersGuidance - Batch 2" -> "SeekersGuidance"
             name = re.sub(r"\s*-\s*Batch\s*\d+$", "", name, flags=re.I)
+            # "IslamQA - Arij Canada" -> "IslamQA (Arij Canada)": the PDF
+            # clean-up later joins words around " - " ("IslamQAArij").
+            name = re.sub(r"^(.+?)\s+-\s+(.+)$", r"\1 (\2)", name)
             text = cls._assemble_answer(group, question=question)
             if not text:
                 return None
