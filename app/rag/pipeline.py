@@ -217,6 +217,9 @@ class RAGPipeline:
         # the Bukhari regression eval parses ("Volume X, Book Y, Hadith Z").
         record_id = str(metadata.get("record_id") or "").strip()
         url = str(metadata.get("url") or "").strip()
+        # islamqa.org records from the cleaner carry "·Original:<old site>"
+        # after the link; show only the islamqa.org link.
+        url = re.split(r"\s*·\s*Original\s*:", url)[0].strip()
         if record_id or url:
             def clean(value):
                 return " ".join(
@@ -3167,7 +3170,7 @@ class RAGPipeline:
         ("پسماندہ", "pasmanda"), ("افراد", "afraad"), ("نیند", "neend"),
         ("نمازِ", "namaz-e"), ("جنازہ", "janaza"), ("جنازے", "janaze"), ("خطبہ", "khutba"),
         ("خطبے", "khutbe"), ("باجماعت", "ba-jamaat"), ("حدث", "hadas"),
-        ("ولی", "wali"), ("وسوسے", "waswase"), ("وسوسہ", "waswasa"), ("ضعیف", "zaeef"),
+        ("محرّم", "Muharram"), ("ولی", "wali"), ("وسوسے", "waswase"), ("وسوسہ", "waswasa"), ("ضعیف", "zaeef"),
         ("مشورہ", "mashwara"), ("ماہر", "maahir"), ("حمایت", "himayat"), ("فائدہ", "faida"),
         ("ذریعہ", "zariya"), ("ذریعے", "zariye"), ("عام", "aam"), ("کیونکہ", "kyunke"),
         ("ٹریڈنگ", "trading"), ("کریپٹوکرنسی", "cryptocurrency"), ("کرپٹو", "crypto"),

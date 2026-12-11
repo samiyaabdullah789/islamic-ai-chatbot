@@ -248,6 +248,10 @@ TERMS = [
     (r"(?:marriage |legal )?guardians?", "ولی"),
     (r"(?:baseless )?misgivings|waswas(?:a|ah)?", "وسوسے"),
     (r"oaths?", "قسم"),
+    # Seen: "niyyat" -> "نیایت (نیت)". The month gets a shadda so its Roman
+    # spelling (Muharram) differs from محرم = unmarriageable kin (mahram).
+    (r"niyy?a(?:h|t)?|niyat", "نیت"),
+    (r"muharr?am", "محرّم"),
     (r"dry ablution", "تیمم"),
     (r"(?:ritual |purificatory )?ablution", "وضو"),
     (r"(?:ritual|purificatory) bath", "غسل"),
