@@ -266,9 +266,9 @@ class RAGPipeline:
         return "[" + ", ".join(parts) + "]"
     @staticmethod
     def _display_record_citation(document):
-        """Short user-facing reference for a fatwa record: only the
-        record's book references, labelled "Sources" (no source name,
-        title, record ID, link or madhhab)."""
+        """Short user-facing reference for a fatwa record: the record's
+        book references and fatwa date, labelled "Sources" (no source
+        name, title, record ID, link or madhhab)."""
         metadata = document.get("metadata") or {}
         def clean(value):
             return " ".join(
@@ -283,8 +283,18 @@ class RAGPipeline:
             print(f"[REFERENCES] Lookup failed: {error}", flush=True)
             books = []
         books = [clean(book) for book in books if clean(book)]
-        if books:
-            return f"[{name} \u2014 " + "; ".join(books) + "]"
+        try:
+            date = clean(record_references.date(
+                metadata.get("source_id"), metadata.get("record_id")
+            ))
+        except Exception as error:
+            print(f"[REFERENCES] Date lookup failed: {error}", flush=True)
+            date = ""
+        parts = ["; ".join(books)] if books else []
+        if date:
+            parts.append(f"Date: {date}")
+        if parts:
+            return f"[{name} \u2014 " + " \u2014 ".join(parts) + "]"
         return f"[{name}]"
     @staticmethod
     def _is_hadith_request(question):

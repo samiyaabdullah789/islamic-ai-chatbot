@@ -1,6 +1,6 @@
-"""Book references of fatwa Q&A records (e.g. SeekersGuidance).
+"""Book references and dates of fatwa Q&A records (e.g. SeekersGuidance).
 
-The "references" field of each record was not stored in ChromaDB at
+The "references" and "date" fields of each record were not stored in ChromaDB at
 ingestion. It is read here, read-only, from the registered JSON source
 files, so no re-ingestion is needed. Retrieval and answers are unchanged;
 only the user-facing citation line uses it.
@@ -26,6 +26,7 @@ class RecordReferences:
         self._lock = threading.Lock()
         self._loaded = False
         self._references = {}
+        self._dates = {}
 
     @staticmethod
     def _references_of(record) -> list[str]:
@@ -59,6 +60,7 @@ class RecordReferences:
     def load(self) -> None:
         start = time.perf_counter()
         references = {}
+        dates = {}
         files = 0
 
         try:
@@ -94,6 +96,9 @@ class RecordReferences:
                 if not isinstance(record, dict):
                     continue
                 record_id = _clean(record.get("id"))
+                record_date = _clean(record.get("date"))
+                if record_id and record_date:
+                    dates[(str(source_id), record_id)] = record_date
                 record_references = self._references_of(record)
                 if record_id and record_references:
                     references[(str(source_id), record_id)] = (
@@ -102,11 +107,13 @@ class RecordReferences:
 
         with self._lock:
             self._references = references
+            self._dates = dates
             self._loaded = True
 
         print(
             f"[REFERENCES] Loaded references for {len(references)} "
-            f"records from {files} JSON sources in "
+            f"records and dates for {len(dates)} records from "
+            f"{files} JSON sources in "
             f"{time.perf_counter() - start:.2f}s",
             flush=True,
         )
@@ -119,6 +126,15 @@ class RecordReferences:
                 (str(source_id), _clean(str(record_id or ""))),
                 [],
             )
+        )
+
+    def date(self, source_id, record_id) -> str:
+        """The record's fatwa date from its JSON source ("" if none)."""
+        if not self._loaded:
+            self.load()
+        return self._dates.get(
+            (str(source_id), _clean(str(record_id or ""))),
+            "",
         )
 
 
