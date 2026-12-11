@@ -321,7 +321,10 @@ TERMS = [
     (r"makruh", "مکروہ"),
     (r"make\s?-?\s?up|made up|making up", "قضا"),
     (r"sal(?:ah|at|aah)", "نماز"),
-    (r"rak" + Q + r"(?:ah|at|a)s?|raka" + Q + r"at", "رکعت"),
+    # "Rakaah" was not matched and came out as "رقہ".
+    (r"rak" + Q + r"(?:ah|at|a)s?|raka" + Q + r"(?:at|ah)s?", "رکعت"),
+    # Seen: "the Salaat is terminated by the Salaam" -> "سلام کے ذریعے سلام".
+    (r"sala" + Q + r"(?:a?t|a?h)", "نماز"),
     (r"hajj", "حج"),
     (r"umrah", "عمرہ"),
     (r"ihram", "احرام"),
@@ -594,8 +597,17 @@ def fix_in_context(english, urdu):
     return urdu
 
 
+# English spellings normalised before translation. Seen: "Shafi’ Imam"
+# (apostrophe without the final i) -> "شافعی 'امام".
+ENGLISH_FIXES = [
+    (re.compile(r"\b(Shafi)['\u2019`](?!i)", re.I), r"\1'i"),
+]
+
+
 def to_urdu(text):
     """English text -> Urdu script, sentence by sentence, lines kept."""
+    for pattern, replacement in ENGLISH_FIXES:
+        text = pattern.sub(replacement, text)
     lines = split_sentences(text)
     flat = [sentence for line in lines for sentence in line]
     urdu = _translate(flat, EN_UR_MODEL, "eng_Latn", "urd_Arab", protect=True)

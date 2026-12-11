@@ -2127,6 +2127,13 @@ class RAGPipeline:
         """
         if not claims or not passages:
             return False
+        # Two or more different fatwa records: the auditor also says
+        # whether they give conflicting rulings, so the answer can show
+        # both views by source instead of blending them into one paragraph.
+        multi_record = record_mode and len({
+            str((claim.get("document") or {}).get("id") or "")
+            for claim in claims
+        }) > 1
 
         evidence_blocks = []
         for passage in passages:
@@ -2195,8 +2202,19 @@ class RAGPipeline:
             )
             + "Return exactly one entry for EACH numbered claim, with IDs "
             "1 through the number of claims, no missing or extra entries. "
-            "Return JSON only, in the shape: "
-            '{"claims":[{"id":1,"relevant":true}],"answers_question":true}'
+            + (
+                "Also set sources_disagree=true only when two different "
+                "passages give opposite or conflicting rulings on the exact "
+                "question (e.g. one says improper, the other permitted); "
+                "otherwise false. "
+                if multi_record else ""
+            )
+            + "Return JSON only, in the shape: "
+            + (
+                '{"claims":[{"id":1,"relevant":true}],"answers_question":true,"sources_disagree":false}'
+                if multi_record else
+                '{"claims":[{"id":1,"relevant":true}],"answers_question":true}'
+            )
         )
         user = (
             f"EXACT USER QUESTION:\n{question}\n\n"
@@ -2316,9 +2334,13 @@ class RAGPipeline:
                 f"{time.perf_counter() - start:.2f}s",
                 flush=True,
             )
+            disagree = multi_record and result.get("sources_disagree") is True
+            if disagree:
+                print("[RAG AUDIT] Sources give different rulings", flush=True)
             return {
                 "claims": relevant_claims,
                 "answers_question": overall and bool(relevant_claims),
+                "sources_disagree": disagree,
             }
 
         print(
@@ -2698,6 +2720,31 @@ class RAGPipeline:
             if len(claims) < 2:
                 concerns.append("practical guidance limited to one point")
         return concerns
+
+    @classmethod
+    def _assemble_differing_views(cls, claims, question=None):
+        """Sources that give different rulings: one paragraph per record,
+        named by its source, after a short note. None if the verified
+        claims come from a single source after all."""
+        groups = {}
+        for claim in claims:
+            document = claim.get("document") or {}
+            key = str(document.get("id") or "")
+            groups.setdefault(key, []).append(claim)
+        if len(groups) < 2:
+            return None
+        parts = ["Scholars have given different answers on this question:"]
+        for group in groups.values():
+            metadata = (group[0].get("document") or {}).get("metadata") or {}
+            name = " ".join(str(metadata.get("source_name") or "").split())
+            # "SeekersGuidance - Batch 2" -> "SeekersGuidance"
+            name = re.sub(r"\s*-\s*Batch\s*\d+$", "", name, flags=re.I)
+            text = cls._assemble_answer(group, question=question)
+            if not text:
+                return None
+            parts.append(f"According to {name}: {text}" if name else text)
+        print(f"[RAG ANSWER] Differing views shown by source: {len(groups)}", flush=True)
+        return "\n\n".join(parts)
 
     @staticmethod
     def _assemble_answer(claims, question=None):
@@ -5209,7 +5256,12 @@ class RAGPipeline:
                         f"[RAG AUDIT] Kept {restored} verified direct-ruling claim(s) the audit rejected",
                         flush=True,
                     )
-                audit_result = {"claims": merged, "answers_question": True}
+                audit_result = {
+                    "claims": merged,
+                    "answers_question": True,
+                    "sources_disagree": isinstance(audit_result, dict)
+                    and audit_result.get("sources_disagree") is True,
+                }
         if not isinstance(audit_result, dict) or not audit_result.get("answers_question"):
             if not _retry_mode:
                 print("[RAG RETRY] Relevance audit failed; retrying", flush=True)
@@ -5233,6 +5285,7 @@ class RAGPipeline:
         # Use only claims that passed both source verification and the
         # independent question-relevance audit. Citations follow the subset.
         kept_claims = audit_result["claims"]
+        sources_disagree = audit_result.get("sources_disagree") is True
         if not hadith_request:
             before = len(kept_claims)
             kept_claims = self._deduplicate_claims(kept_claims)
@@ -5339,7 +5392,11 @@ class RAGPipeline:
                     display_claims = kept_claims
             else:
                 display_claims = kept_claims
-            answer = self._assemble_answer(display_claims, question=retrieval_query)
+            answer = None
+            if record_mode and sources_disagree:
+                answer = self._assemble_differing_views(display_claims, retrieval_query)
+            if not answer:
+                answer = self._assemble_answer(display_claims, question=retrieval_query)
             if not answer or self._is_incomplete_answer(answer):
                 return self._refuse(
                     "assembled answer incomplete",
