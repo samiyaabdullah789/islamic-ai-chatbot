@@ -2782,6 +2782,67 @@ class RAGPipeline:
         """Sources that give different rulings: one paragraph per record,
         named by its source, after a short note. None if the verified
         claims come from a single source after all."""
+        parts = cls._differing_view_parts(claims, question)
+        if not parts:
+            return None
+        print(f"[RAG ANSWER] Differing views shown by source: {len(parts)}", flush=True)
+        return cls._format_differing_views(parts, "english")
+
+    # Labels of a differing-views answer, written by the code itself (not
+    # source text), so they are given per language instead of being sent
+    # through translation: IndicTrans turned "Scholars" into "عالم" and
+    # the source name "IslamQA (Arij Canada)" into "اسلام کیو اے (اریج
+    # کینیڈا)", and the Roman step then failed on "مختلف" and fell back
+    # to English. Source names stay as they are in every language.
+    DIFFERING_VIEW_LABELS = {
+        "english": (
+            "Scholars have given different answers on this question:",
+            "According to {name}: {text}",
+        ),
+        "urdu": (
+            "اس سوال پر علماء نے مختلف جوابات دیے ہیں:",
+            "{name} کے مطابق: {text}",
+        ),
+        "roman_urdu": (
+            "Is sawal par ulama ne mukhtalif jawabat diye hain:",
+            "{name} ke mutabiq: {text}",
+        ),
+    }
+
+    @classmethod
+    def _format_differing_views(cls, parts, language):
+        header, line = cls.DIFFERING_VIEW_LABELS.get(
+            language, cls.DIFFERING_VIEW_LABELS["english"]
+        )
+        lines = [header]
+        for name, text in parts:
+            lines.append(line.format(name=name, text=text) if name else text)
+        return "\n\n".join(lines)
+
+    async def _translate_differing_views(self, parts, language):
+        """Translate each view's verified text on its own; the labels and
+        source names come from DIFFERING_VIEW_LABELS. None if any view
+        cannot be translated (the caller then translates the whole
+        answer as before)."""
+        translated = []
+        for name, text in parts:
+            result = await self._translate_verified_answer(
+                self._clean_pdf_display_text(text), language, fallback=False
+            )
+            if not result:
+                print(
+                    "[LANGUAGE] Differing views: one view not translated; "
+                    "translating the whole answer",
+                    flush=True,
+                )
+                return None
+            translated.append((name, result))
+        return self._format_differing_views(translated, language)
+
+    @classmethod
+    def _differing_view_parts(cls, claims, question=None):
+        """[(source name, verified text)] per record, or None if the
+        verified claims come from a single record after all."""
         groups = {}
         for claim in claims:
             document = claim.get("document") or {}
@@ -2789,7 +2850,7 @@ class RAGPipeline:
             groups.setdefault(key, []).append(claim)
         if len(groups) < 2:
             return None
-        parts = ["Scholars have given different answers on this question:"]
+        parts = []
         for group in groups.values():
             metadata = (group[0].get("document") or {}).get("metadata") or {}
             name = " ".join(str(metadata.get("source_name") or "").split())
@@ -2801,9 +2862,8 @@ class RAGPipeline:
             text = cls._assemble_answer(group, question=question)
             if not text:
                 return None
-            parts.append(f"According to {name}: {text}" if name else text)
-        print(f"[RAG ANSWER] Differing views shown by source: {len(groups)}", flush=True)
-        return "\n\n".join(parts)
+            parts.append((name, text))
+        return parts
 
     @staticmethod
     def _assemble_answer(claims, question=None):
@@ -5432,6 +5492,7 @@ class RAGPipeline:
                     key=lambda c: str(c["document"].get("id") or "") != primary_record_id,
                 )
             madhhab_note = False
+            differing_parts = None
             if self._madhhab_policy_active(madhhab, general_question):
                 kept_claims, madhhab_note = self._apply_madhhab_policy(
                     kept_claims, madhhab
@@ -5455,6 +5516,10 @@ class RAGPipeline:
             answer = None
             if record_mode and sources_disagree:
                 answer = self._assemble_differing_views(display_claims, retrieval_query)
+                if answer:
+                    differing_parts = self._differing_view_parts(
+                        display_claims, retrieval_query
+                    )
             if not answer:
                 answer = self._assemble_answer(display_claims, question=retrieval_query)
             if not answer or self._is_incomplete_answer(answer):
@@ -5474,7 +5539,18 @@ class RAGPipeline:
         # Translate only the verified answer, never the evidence or citations.
         # Translation is an LLM step, so multilingual wording still needs testing.
         if not hadith_request:
-            answer = await self._translate_verified_answer(answer, response_language)
+            views = None
+            if (
+                differing_parts
+                and not madhhab_note
+                and response_language in ("urdu", "roman_urdu")
+            ):
+                views = await self._translate_differing_views(
+                    differing_parts, response_language
+                )
+            answer = views or await self._translate_verified_answer(
+                answer, response_language
+            )
         citations = list(
             dict.fromkeys(
                 self._build_citation(
