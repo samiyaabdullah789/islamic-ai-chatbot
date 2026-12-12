@@ -266,33 +266,51 @@ class RAGPipeline:
         return "[" + ", ".join(parts) + "]"
     @staticmethod
     def _display_record_citation(document):
-        """Short user-facing reference for a fatwa record: the record's
-        book references and fatwa date, labelled "Sources" (no source
-        name, title, record ID, link or madhhab)."""
+        """User-facing reference for one fatwa record, one line per
+        record so each date and scholar stays with its own fatwa:
+        "[Sources \u2014 Fatwa: <title> \u2014 Answered by: <scholar>
+        \u2014 Date: <date> \u2014 Books: <book>; <book>]".
+        Parts that are missing are left out. Scholar, date and books come
+        from the JSON source file (record_references), the title from the
+        stored metadata. No source name, record ID, link or madhhab."""
         metadata = document.get("metadata") or {}
         def clean(value):
+            # " \u2014 " separates the parts; keep it out of the values.
             return " ".join(
-                str(value or "").replace("[", "(").replace("]", ")").split()
+                str(value or "")
+                .replace("[", "(").replace("]", ")")
+                .replace("\u2014", "-")
+                .split()
             )
         name = "Sources"
+        source_id = metadata.get("source_id")
+        record_id = metadata.get("record_id")
         try:
-            books = record_references.get(
-                metadata.get("source_id"), metadata.get("record_id")
-            )
+            books = record_references.get(source_id, record_id)
         except Exception as error:
             print(f"[REFERENCES] Lookup failed: {error}", flush=True)
             books = []
         books = [clean(book) for book in books if clean(book)]
         try:
-            date = clean(record_references.date(
-                metadata.get("source_id"), metadata.get("record_id")
-            ))
+            date = clean(record_references.date(source_id, record_id))
         except Exception as error:
             print(f"[REFERENCES] Date lookup failed: {error}", flush=True)
             date = ""
-        parts = ["; ".join(books)] if books else []
+        try:
+            scholar = clean(record_references.answered_by(source_id, record_id))
+        except Exception as error:
+            print(f"[REFERENCES] Scholar lookup failed: {error}", flush=True)
+            scholar = ""
+        title = clean(metadata.get("title"))
+        parts = []
+        if title:
+            parts.append(f"Fatwa: {title}")
+        if scholar:
+            parts.append(f"Answered by: {scholar}")
         if date:
             parts.append(f"Date: {date}")
+        if books:
+            parts.append("Books: " + "; ".join(books))
         if parts:
             return f"[{name} \u2014 " + " \u2014 ".join(parts) + "]"
         return f"[{name}]"

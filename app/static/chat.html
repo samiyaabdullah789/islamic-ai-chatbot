@@ -474,8 +474,9 @@ async function openConversation(id) {
 
 // The answer ends with reference lines such as
 // "[Sahih al-Bukhari, Volume 8, Book 73, Hadith 137]",
-// "[Sources — Book one; Book two]" or "[Sources]".
-// All of them are shown behind one "Sources" link.
+// "[Sources — Fatwa: Title — Answered by: Name — Date: 2019-11-13 — Books: Book one; Book two]"
+// (one line per fatwa; older answers: "[Sources — Book one; Book two]") or "[Sources]".
+// All of them are shown behind one "Sources" link, each fatwa in its own group.
 const HADITH_REF = /^\[(.+?), Volume (\d+), Book (\d+), Hadith (\d+)(?:,[^\]]*)?\]$/;
 const RECORD_REF = /^\[([^\]\u2014]+?) \u2014 (.+)\]$/;
 const NAMED_REF = /^\[([^\],:\u2014]+)\]$/;
@@ -492,8 +493,24 @@ function parseReference(line) {
   }
   m = line.match(RECORD_REF) || line.match(NAMED_REF);
   if (m) {
-    const books = (m[2] || "").split("; ").map((b) => b.trim()).filter(Boolean);
-    return { kind: "record", source: m[1].trim(), books, label: `🔗 ${m[1].trim()}` };
+    const ref = {
+      kind: "record", source: m[1].trim(), label: `🔗 ${m[1].trim()}`,
+      title: "", answeredBy: "", date: "", books: [],
+    };
+    for (const part of (m[2] || "").split(" \u2014 ")) {
+      const text = part.trim();
+      let f;
+      if (!text) continue;
+      if ((f = text.match(/^Fatwa:\s*(.+)$/))) ref.title = f[1];
+      else if ((f = text.match(/^Answered by:\s*(.+)$/))) ref.answeredBy = f[1];
+      else if ((f = text.match(/^Date:\s*(.+)$/))) ref.date = f[1];
+      else {
+        ref.books.push(
+          ...text.replace(/^Books:\s*/, "").split("; ").map((b) => b.trim()).filter(Boolean)
+        );
+      }
+    }
+    return ref;
   }
   return null;
 }
@@ -514,23 +531,35 @@ function closeReference() {
   $("refOverlay").hidden = true;
 }
 
-function referenceItems(refs) {
-  const items = [];
-  for (const ref of refs.filter((r) => r.kind === "hadith")) {
-    items.push(`${ref.source}, Volume ${ref.volume}, Book ${ref.book}, Hadith ${ref.number}`);
-  }
-  for (const ref of refs.filter((r) => r.kind !== "hadith")) {
-    items.push(...ref.books);
-  }
-  return [...new Set(items)];
+function referenceBlocks(refs) {
+  // Hadith references as bullets; each fatwa as its own group so its
+  // scholar, date and books are not mixed with another fatwa's.
+  const hadith = [...new Set(
+    refs.filter((r) => r.kind === "hadith")
+      .map((r) => `• ${r.source}, Volume ${r.volume}, Book ${r.book}, Hadith ${r.number}`)
+  )];
+  const blocks = hadith.length ? [hadith.join("\n")] : [];
+  const fatwas = refs.filter(
+    (r) => r.kind !== "hadith" && (r.title || r.answeredBy || r.date || r.books.length)
+  );
+  fatwas.forEach((ref, i) => {
+    const lines = [];
+    const number = fatwas.length > 1 ? ` ${i + 1}` : "";
+    lines.push(ref.title ? `Fatwa${number}: ${ref.title}` : `Fatwa${number}`);
+    if (ref.answeredBy) lines.push(`Answered by: ${ref.answeredBy}`);
+    if (ref.date) lines.push(`Date: ${ref.date}`);
+    lines.push(...[...new Set(ref.books)].map((book) => `• ${book}`));
+    blocks.push(lines.join("\n"));
+  });
+  return blocks;
 }
 
 function openReference(refs) {
-  const items = referenceItems(refs);
+  const blocks = referenceBlocks(refs);
   $("refTitle").textContent = "Sources";
   $("refSub").textContent = "";
-  $("refBody").textContent = items.length
-    ? items.map((item) => `• ${item}`).join("\n")
+  $("refBody").textContent = blocks.length
+    ? blocks.join("\n\n")
     : "Reference details are not available for this answer.";
   $("refOverlay").hidden = false;
 }

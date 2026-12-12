@@ -1,6 +1,6 @@
-"""Book references and dates of fatwa Q&A records (e.g. SeekersGuidance).
+"""Book references, dates and scholars of fatwa Q&A records (e.g. SeekersGuidance).
 
-The "references" and "date" fields of each record were not stored in ChromaDB at
+The "references", "date" and "answered_by" fields of each record were not stored in ChromaDB at
 ingestion. It is read here, read-only, from the registered JSON source
 files, so no re-ingestion is needed. Retrieval and answers are unchanged;
 only the user-facing citation line uses it.
@@ -27,6 +27,7 @@ class RecordReferences:
         self._loaded = False
         self._references = {}
         self._dates = {}
+        self._answered_by = {}
 
     @staticmethod
     def _references_of(record) -> list[str]:
@@ -61,6 +62,7 @@ class RecordReferences:
         start = time.perf_counter()
         references = {}
         dates = {}
+        answered_by = {}
         files = 0
 
         try:
@@ -99,6 +101,9 @@ class RecordReferences:
                 record_date = _clean(record.get("date"))
                 if record_id and record_date:
                     dates[(str(source_id), record_id)] = record_date
+                record_scholar = _clean(record.get("answered_by"))
+                if record_id and record_scholar:
+                    answered_by[(str(source_id), record_id)] = record_scholar
                 record_references = self._references_of(record)
                 if record_id and record_references:
                     references[(str(source_id), record_id)] = (
@@ -108,11 +113,13 @@ class RecordReferences:
         with self._lock:
             self._references = references
             self._dates = dates
+            self._answered_by = answered_by
             self._loaded = True
 
         print(
             f"[REFERENCES] Loaded references for {len(references)} "
-            f"records and dates for {len(dates)} records from "
+            f"records, dates for {len(dates)} and scholars for "
+            f"{len(answered_by)} records from "
             f"{files} JSON sources in "
             f"{time.perf_counter() - start:.2f}s",
             flush=True,
@@ -133,6 +140,15 @@ class RecordReferences:
         if not self._loaded:
             self.load()
         return self._dates.get(
+            (str(source_id), _clean(str(record_id or ""))),
+            "",
+        )
+
+    def answered_by(self, source_id, record_id) -> str:
+        """The scholar who answered the record ("" if none)."""
+        if not self._loaded:
+            self.load()
+        return self._answered_by.get(
             (str(source_id), _clean(str(record_id or ""))),
             "",
         )
