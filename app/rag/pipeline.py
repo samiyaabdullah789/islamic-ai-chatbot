@@ -889,6 +889,24 @@ class RAGPipeline:
             and len(matches) >= 0.2 * len(words)
         ):
             return "roman_urdu"
+        # A question with a Roman Urdu marker and no English function
+        # word at all is Roman Urdu. Seen: "saare h maslak m namazein to
+        # 5 h farz hena" (only "h" matched) was answered as English.
+        # Words that are also Roman Urdu ("to", "is", "in", "or", "me",
+        # "he", "do", "main") are not counted as English here.
+        english_words = {
+            "the", "a", "an", "are", "was", "were", "be", "been", "am",
+            "of", "on", "at", "for", "with", "from", "by", "about",
+            "what", "which", "who", "whom", "whose", "when", "where",
+            "why", "how", "can", "could", "should", "would", "will",
+            "shall", "may", "might", "must", "does", "did", "has",
+            "have", "had", "i", "my", "you", "your", "she", "it", "its",
+            "we", "they", "them", "their", "this", "that", "these",
+            "those", "if", "and", "not", "there", "any", "all", "after",
+            "before", "during", "while", "than", "allowed", "permissible",
+        }
+        if matches and not words & english_words:
+            return "roman_urdu"
         return "english"
     @staticmethod
     def _clean_rewrite(text):
@@ -4612,6 +4630,35 @@ class RAGPipeline:
     def _states_ruling(cls, text):
         return bool(cls.LEGAL_STATUS_ANSWER.search(text) or cls.RULING_WORDS.search(text))
 
+    CONDITIONAL_OPENING = re.compile(
+        r"^\s*(?:if|when|whenever|unless|in case|however|but|otherwise|"
+        r"as for|also|similarly|likewise)\b",
+        re.I,
+    )
+    DIRECT_RULING_WORDS = re.compile(
+        r"\b(?:break\w*|invalidat\w*|nullif\w*|void)\b", re.I
+    )
+
+    @classmethod
+    def _direct_ruling_first(cls, claims):
+        """Put the plain ruling first. When the answer opens with a
+        conditional or follow-up sentence ("If it is done due to a valid
+        medical reason ...") and a later claim states the ruling without
+        a condition ("Using an inhaler will invalidate the fast."), move
+        that claim to the front; the order of the others is kept."""
+        if len(claims) < 2:
+            return claims
+        if not cls.CONDITIONAL_OPENING.search(str(claims[0].get("text") or "")):
+            return claims
+        for claim in claims[1:]:
+            text = str(claim.get("text") or "")
+            if cls.CONDITIONAL_OPENING.search(text):
+                continue
+            if cls._states_ruling(text) or cls.DIRECT_RULING_WORDS.search(text):
+                print("[RAG ANSWER] Plain ruling moved before conditional claims", flush=True)
+                return [claim] + [c for c in claims if c is not claim]
+        return claims
+
     @classmethod
     def _is_legal_status_question(cls, question):
         return bool(cls.LEGAL_STATUS_QUESTION.search(str(question or "")))
@@ -5491,6 +5538,8 @@ class RAGPipeline:
                     kept_claims,
                     key=lambda c: str(c["document"].get("id") or "") != primary_record_id,
                 )
+            if record_mode:
+                kept_claims = self._direct_ruling_first(kept_claims)
             madhhab_note = False
             differing_parts = None
             if self._madhhab_policy_active(madhhab, general_question):

@@ -354,7 +354,9 @@ TERM_PATTERN = re.compile(
     r"\b(?:" + "|".join(f"({pattern})" for pattern, _ in TERMS) + r")\b", re.I
 )
 # IndicTrans2 often drops the closing ">" ("<ID1 میں ..."), so it is optional.
-PLACEHOLDER = re.compile(r"<\s*ID\s*(\d+)(?:\s*>)?")
+# The model sometimes closes (or opens) a placeholder with "]" instead
+# of ">": "<ID1]" left a stray "]" in the Urdu ("وتر] نماز").
+PLACEHOLDER = re.compile(r"[<\[]\s*ID\s*(\d+)(?:\s*[>\]])?")
 
 
 def protect_terms(text):
