@@ -2147,7 +2147,10 @@ class RAGPipeline:
             "answers_question": answers_question,
             "irrelevant": irrelevant,
         }
-    async def _audit_answer_relevance(self, question, claims, passages, record_mode=False):
+    async def _audit_answer_relevance(
+        self, question, claims, passages, record_mode=False,
+        original_question=None,
+    ):
         """Independently audit relevance without trusting malformed model output.
 
         Retry one time on malformed output or an internal relevance/sufficiency
@@ -2244,8 +2247,24 @@ class RAGPipeline:
                 '{"claims":[{"id":1,"relevant":true}],"answers_question":true}'
             )
         )
+        # Urdu / Roman Urdu questions reach the audit as an English
+        # rewrite. A wrong rewrite (e.g. Roman "gum" read as "recitation")
+        # must not let an answer to a different question pass, so the
+        # auditor also sees the user's own words, as the verifier does.
+        question_line = question
+        if (
+            original_question
+            and str(original_question).strip() != str(question).strip()
+        ):
+            question_line = (
+                f"{question}\n"
+                f"(Original wording: {str(original_question).strip()})\n"
+                "The English line is a translation. If it and the original "
+                "wording differ in meaning, judge against the original "
+                "wording."
+            )
         user = (
-            f"EXACT USER QUESTION:\n{question}\n\n"
+            f"EXACT USER QUESTION:\n{question_line}\n\n"
             f"AVAILABLE PASSAGES:\n{chr(10).join(evidence_blocks)}\n\n"
             f"PROPOSED CLAIMS ({len(claims)} total):\n"
             f"{chr(10).join(claim_blocks)}\n\n"
@@ -2613,11 +2632,20 @@ class RAGPipeline:
                     flush=True,
                 )
         if len(chosen) == 1:
+            # The selector's own supporting passage comes before the next
+            # reranked one: the reranker's top passage can be off-topic
+            # (e.g. nafl after witr instead of a second witr-behind-a-
+            # Shafi'i fatwa), while the selector read the question.
             alternative = next(
-                (p["source_index"] for p in passages
-                 if p["source_index"] not in chosen),
+                (i for i in supporting if i not in chosen),
                 None,
             )
+            if alternative is None:
+                alternative = next(
+                    (p["source_index"] for p in passages
+                     if p["source_index"] not in chosen),
+                    None,
+                )
             if alternative is not None:
                 chosen.append(alternative)
         passage_map = {p["source_index"]: p for p in passages}
@@ -5246,6 +5274,7 @@ class RAGPipeline:
             claims=kept_claims,
             passages=passages if record_mode else all_passages_for_audit,
             record_mode=record_mode,
+            original_question=question,
         )
         asked_relations = (
             self._relationship_groups(retrieval_query) if record_mode else set()
