@@ -4527,12 +4527,12 @@ class RAGPipeline:
     def _missing_main_ruling_claim(
         self, raw_claims, passages, evidence_catalog, primary_record_id,
     ):
-        """Fatwa records: when every claim opens with a condition or
-        follow-up ("If that is not possible, ...", "However, ..."), add,
-        word for word, the plain ruling sentence that comes just before
-        the first one used from the main record. It is checked by the
-        verifier and audit like any other claim. No new information is
-        written."""
+        """Fatwa records: when every quote-checked claim opens with a
+        condition or follow-up ("If that is not possible, ...",
+        "However, ..."), add, word for word, the plain ruling sentence
+        that comes just before the first one used from the main record.
+        It is checked by the verifier and audit like any other claim.
+        No new information is written."""
         claims = [item for item in raw_claims if isinstance(item, dict)]
         if not claims or not evidence_catalog:
             return []
@@ -4551,13 +4551,22 @@ class RAGPipeline:
         if primary is None:
             return []
         index = primary["source_index"]
+        spans = {}
+        for evidence_id, entry in evidence_catalog.items():
+            match = re.fullmatch(rf"P{index}E(\d+)", str(evidence_id))
+            if match and entry[0] == index:
+                spans[int(match.group(1))] = self._normalize_text(str(entry[1]))
         used = []
         for item in claims:
-            match = re.fullmatch(
-                rf"P{index}E(\d+)", str(item.get("evidence_id") or "").strip()
-            )
-            if match:
-                used.append(int(match.group(1)))
+            if item.get("source_index") != index:
+                continue
+            quote = self._normalize_text(str(item.get("quote") or item.get("text") or ""))
+            if not quote:
+                continue
+            for number, span in spans.items():
+                if span and (quote in span or span in quote):
+                    used.append(number)
+                    break
         if not used:
             return []
         first = min(used)
@@ -5280,15 +5289,6 @@ class RAGPipeline:
                 self._normalize_text(item["text"]) for item in added_conditions
             }
             raw_claims = raw_claims + added_conditions
-            # The answer can hold only the fallback ("If it is not possible
-            # to bury them, ...") without the main ruling before it.
-            added_main = self._missing_main_ruling_claim(
-                raw_claims, passages, evidence_catalog, primary_record_id,
-            )
-            added_condition_keys |= {
-                self._normalize_text(item["text"]) for item in added_main
-            }
-            raw_claims = added_main + raw_claims
         verified_claims = self._validate_claims(
             raw_claims,
             passages,
@@ -5332,6 +5332,24 @@ class RAGPipeline:
                 else:
                     scoped.append(claim)
             verified_claims = scoped
+            if primary_record_id and verified_claims:
+                # The answer can be left with only the fallback ("If that
+                # is not possible, it may be ... burned.") when the main
+                # ruling claim was dropped above or never written.
+                added_main = self._validate_claims(
+                    self._missing_main_ruling_claim(
+                        verified_claims, passages, evidence_catalog,
+                        primary_record_id,
+                    ),
+                    passages,
+                    evidence_catalog=evidence_catalog,
+                )
+                if added_main:
+                    added_condition_keys |= {
+                        self._normalize_text(str(item.get("quote") or ""))
+                        for item in added_main
+                    }
+                    verified_claims = added_main + verified_claims
         print(
             f"[RAG] Claims with valid quotes: "
             f"{len(verified_claims)}/{generated_count}",
