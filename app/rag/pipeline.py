@@ -4519,6 +4519,81 @@ class RAGPipeline:
                 break
         return added
 
+    MAIN_RULING_WORDS = re.compile(
+        r"\b(?:should|must|shall|ought|is to be|are to be|best|better)\b", re.I
+    )
+    MAIN_RULING_LOOKBACK = 2
+
+    def _missing_main_ruling_claim(
+        self, raw_claims, passages, evidence_catalog, primary_record_id,
+    ):
+        """Fatwa records: when every claim opens with a condition or
+        follow-up ("If that is not possible, ...", "However, ..."), add,
+        word for word, the plain ruling sentence that comes just before
+        the first one used from the main record. It is checked by the
+        verifier and audit like any other claim. No new information is
+        written."""
+        claims = [item for item in raw_claims if isinstance(item, dict)]
+        if not claims or not evidence_catalog:
+            return []
+        if not all(
+            self.CONDITIONAL_OPENING.search(str(item.get("text") or ""))
+            for item in claims
+        ):
+            return []
+        primary = next(
+            (
+                p for p in passages
+                if str(p["document"].get("id") or "") == primary_record_id
+            ),
+            None,
+        )
+        if primary is None:
+            return []
+        index = primary["source_index"]
+        used = []
+        for item in claims:
+            match = re.fullmatch(
+                rf"P{index}E(\d+)", str(item.get("evidence_id") or "").strip()
+            )
+            if match:
+                used.append(int(match.group(1)))
+        if not used:
+            return []
+        first = min(used)
+        for number in range(first - 1, max(0, first - 1 - self.MAIN_RULING_LOOKBACK), -1):
+            evidence_id = f"P{index}E{number}"
+            entry = evidence_catalog.get(evidence_id)
+            if not entry or entry[0] != index:
+                continue
+            span = " ".join(str(entry[1]).split())
+            if self.CONDITIONAL_OPENING.search(span):
+                continue
+            # A quoted verse or hadith is evidence, not the ruling.
+            if re.match(r"^[\"\u201c\u2018'\u2026.]", span) or re.search(
+                r"[\"\u201d\u2019]\s*(?:\[[^\]]*\]|\([^)]*\))?\s*\.?$", span
+            ):
+                continue
+            if span.count("\u201c") > span.count("\u201d") or span.count('"') % 2:
+                continue
+            if not (
+                self._states_ruling(span)
+                or self.DIRECT_RULING_WORDS.search(span)
+                or self.MAIN_RULING_WORDS.search(span)
+            ):
+                continue
+            print(
+                f"[RAG CONDITION] Added main ruling before conditional claims "
+                f"({evidence_id}): {self._preview(span, 160)}",
+                flush=True,
+            )
+            return [{
+                "text": span,
+                "source_index": index,
+                "evidence_id": evidence_id,
+            }]
+        return []
+
     @classmethod
     def _record_madhhab(cls, claim):
         metadata = (claim.get("document") or {}).get("metadata") or {}
@@ -5205,6 +5280,15 @@ class RAGPipeline:
                 self._normalize_text(item["text"]) for item in added_conditions
             }
             raw_claims = raw_claims + added_conditions
+            # The answer can hold only the fallback ("If it is not possible
+            # to bury them, ...") without the main ruling before it.
+            added_main = self._missing_main_ruling_claim(
+                raw_claims, passages, evidence_catalog, primary_record_id,
+            )
+            added_condition_keys |= {
+                self._normalize_text(item["text"]) for item in added_main
+            }
+            raw_claims = added_main + raw_claims
         verified_claims = self._validate_claims(
             raw_claims,
             passages,
