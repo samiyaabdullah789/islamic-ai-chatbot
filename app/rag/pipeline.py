@@ -4745,16 +4745,42 @@ class RAGPipeline:
         r"\b(?:break\w*|invalidat\w*|nullif\w*|void)\b", re.I
     )
 
+    CONDITION_CLAUSE_WORDS = frozenset({
+        "if", "when", "whenever", "unless", "case", "however", "but",
+        "otherwise", "also", "similarly", "likewise", "then", "the", "a",
+        "an", "and", "or", "of", "to", "in", "on", "for", "with", "by",
+        "your", "you", "his", "her", "their", "one", "one's", "someone",
+        "person", "is", "was", "are", "were", "be", "does", "did", "do",
+        "it", "this", "that", "as", "for",
+    })
+
     @classmethod
-    def _direct_ruling_first(cls, claims):
+    def _condition_restates_question(cls, text, question):
+        """True when the opening "If ..." clause describes the asker's own
+        case ("If your husband uttered the word divorce three times" for
+        "...if a husband says talaq three times?"). Such a sentence is
+        the answer itself, not a side condition."""
+        clause = re.split(r",|\bthen\b", str(text or ""), maxsplit=1)[0]
+        def stems(value):
+            return {
+                word[:4] for word in re.findall(r"[a-z']+", str(value or "").casefold())
+                if len(word) >= 3 and word not in cls.CONDITION_CLAUSE_WORDS
+            }
+        return len(stems(clause) & stems(question)) >= 2
+
+    @classmethod
+    def _direct_ruling_first(cls, claims, question=None):
         """Put the plain ruling first. When the answer opens with a
         conditional or follow-up sentence ("If it is done due to a valid
         medical reason ...") and a later claim states the ruling without
         a condition ("Using an inhaler will invalidate the fast."), move
-        that claim to the front; the order of the others is kept."""
+        that claim to the front; the order of the others is kept.
+        An opening "If ..." that restates the question is kept first."""
         if len(claims) < 2:
             return claims
         if not cls.CONDITIONAL_OPENING.search(str(claims[0].get("text") or "")):
+            return claims
+        if question and cls._condition_restates_question(claims[0].get("text"), question):
             return claims
         for claim in claims[1:]:
             text = str(claim.get("text") or "")
@@ -5663,7 +5689,7 @@ class RAGPipeline:
                     key=lambda c: str(c["document"].get("id") or "") != primary_record_id,
                 )
             if record_mode:
-                kept_claims = self._direct_ruling_first(kept_claims)
+                kept_claims = self._direct_ruling_first(kept_claims, retrieval_query)
             madhhab_note = False
             differing_parts = None
             if self._madhhab_policy_active(madhhab, general_question):
