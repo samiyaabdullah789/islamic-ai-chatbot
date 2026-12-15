@@ -4223,6 +4223,28 @@ class RAGPipeline:
         )
         return groups
 
+    # The person a question is about as the receiver ("give zakat TO my
+    # parents", "spend ON my wife"), not the one doing the act ("my
+    # mother's wudu", "can my wife pray ...").
+    RELATIONSHIP_TARGET = re.compile(
+        r"\b(?:to|for|towards?|with|on behalf of|on|upon|between|from)\b"
+        r"(?=((?:\s+[\w'\u2019-]+){1,4}))",
+        re.I,
+    )
+
+    @classmethod
+    def _asked_relationship_groups(cls, question):
+        """Relationships named after to/for/on/with...; a possessive word
+        ("sister's", "mother's") names the owner, not the receiver, so it
+        is left out."""
+        words = []
+        for match in cls.RELATIONSHIP_TARGET.finditer(str(question or "")):
+            words.extend(
+                word for word in match.group(1).split()
+                if not re.search(r"['\u2019]s$", word, re.I)
+            )
+        return cls._relationship_groups(" ".join(words)) if words else set()
+
     @classmethod
     def _match_record_evidence(cls, text, index, evidence_catalog, passage_map):
         """Fatwa records only: find the evidence span a claim was written from.
@@ -5486,7 +5508,7 @@ class RAGPipeline:
             original_question=question,
         )
         asked_relations = (
-            self._relationship_groups(retrieval_query) if record_mode else set()
+            self._asked_relationship_groups(retrieval_query) if record_mode else set()
         )
         if record_mode:
             # M: a verified claim that states the ruling for the person asked
