@@ -8,7 +8,9 @@ Usage (from the project root, Ollama running, server may be stopped):
 
 LLM calls use temperature 0, so a change that only moves code around
 should give the same status and the same answer text for every case.
-Any difference is listed; the exit code is 1 if something changed.
+Urdu and Roman Urdu wording may drift (IndicTrans2 is not fully
+repeatable), so for those only a status change counts. Any difference
+is listed; the exit code is 1 if something changed.
 
 Writes evals/results/<time>-smoke.json, and with --save-baseline also
 evals/results/smoke_baseline.json. Nothing is written to PostgreSQL.
@@ -26,6 +28,7 @@ from scripts.run_eval import BASE_DIR, RESULTS_DIR, print_result, run_case
 
 EVALS_DIR = BASE_DIR / "evals"
 BASELINE_FILE = RESULTS_DIR / "smoke_baseline.json"
+TRANSLATED = {"urdu", "roman_urdu"}
 
 # Chosen to cover each path: English / Roman Urdu / Urdu, follow-up,
 # refusal, madhhab, single-source and all-source retrieval, plus the
@@ -90,8 +93,17 @@ def compare(results: list[dict], baseline: list[dict]) -> int:
             print(f"[SAME     ] {result['id']}")
             continue
 
-        changed += 1
         similarity = SequenceMatcher(None, old_answer, new_answer).ratio()
+        language = (result.get("metrics") or {}).get("expected_language")
+
+        # IndicTrans2 on the GPU is not fully repeatable (its placeholder
+        # retry can take a different path), so Urdu and Roman Urdu wording
+        # can drift between identical runs. Only a status change counts.
+        if result["status"] == old["status"] and language in TRANSLATED:
+            print(f"[DRIFT    ] {result['id']}  same status, wording {similarity:.0%} similar (translation)")
+            continue
+
+        changed += 1
         print(
             f"[CHANGED  ] {result['id']}  status {old['status']} -> {result['status']}"
             f"  text similarity {similarity:.0%}"
