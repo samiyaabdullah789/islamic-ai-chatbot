@@ -4129,10 +4129,29 @@ class RAGPipeline:
             word = word[:-1]
         return word
 
+    # Scope check only: words that name the same thing, so "woman's
+    # jewellery" in a claim matches "your wife's jewelry" in the record.
+    # A record that speaks of "your husband" is answering a woman.
+    SCOPE_SYNONYMS = {
+        "husband": "woman", "husbands": "woman",
+        "wife": "woman", "wives": "woman", "sister": "woman",
+        "sisters": "woman", "woman": "woman", "women": "woman",
+        "female": "woman", "females": "woman", "lady": "woman",
+        "ladies": "woman",
+        "jewellery": "jewel", "jewelry": "jewel", "jewelery": "jewel",
+        "jewels": "jewel", "jewel": "jewel", "ornaments": "jewel",
+        "gold": "jewel",
+        "savings": "money", "saving": "money", "money": "money",
+        "cash": "money", "wealth": "money", "funds": "money",
+    }
+
     @classmethod
     def _scope_words(cls, text):
         words = set()
         for word in re.findall(r"[a-z]+", str(text or "").casefold()):
+            if word in cls.SCOPE_SYNONYMS:
+                words.add(cls.SCOPE_SYNONYMS[word])
+                continue
             # "menses" in the claim and "menstruating" in the record are
             # the same word, not a detail the claim added.
             if word in cls.QUESTION_SYNONYMS:
