@@ -45,17 +45,10 @@ class ChromaClient:
             path=str(CHROMA_PATH)
         )
 
-        # Existing collection: preserve all old RAG data
         self.collection = self.client.get_or_create_collection(
             name="islamic_knowledge"
         )
-
-        # New collection: question-based Q&A retrieval
-        self.qa_collection = self.client.get_or_create_collection(
-            name="islamic_qa_questions"
-        )
         check_embedding_model(self.collection)
-        check_embedding_model(self.qa_collection)
         print(
             f"[CHROMA] Folder: {CHROMA_PATH} | embedding model: "
             f"{settings.EMBEDDING_MODEL}",
