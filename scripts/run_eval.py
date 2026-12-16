@@ -132,8 +132,9 @@ def document_ref(document: dict, ref_type: str) -> str:
 
 def record_key(doc_id: str) -> str:
     """A record's ID without its chunk part: source-2-chunk-116-0,
-    source-2-chunk-116-1 and source-2-chunk-116-all are one record."""
-    return re.sub(r"-chunk-(\d+)-(?:\d+|all)$", r"-chunk-\1", doc_id)
+    source-2-chunk-116-1, source-2-chunk-116-all and the eval files'
+    prefix form source-2-chunk-116- are one record."""
+    return re.sub(r"-chunk-(\d+)-(?:\d+|all)?$", r"-chunk-\1", doc_id)
 
 
 def cited_documents(log: str) -> list[str]:

@@ -93,6 +93,11 @@ def compare(results: list[dict], baseline: list[dict]) -> int:
             print(f"[SAME     ] {result['id']}")
             continue
 
+        if new_answer == old_answer:
+            # Same answer, scored differently: the scoring changed, not the bot.
+            print(f"[RESCORED ] {result['id']}  same answer, status {old['status']} -> {result['status']}")
+            continue
+
         similarity = SequenceMatcher(None, old_answer, new_answer).ratio()
         language = (result.get("metrics") or {}).get("expected_language")
 
