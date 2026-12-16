@@ -4,8 +4,10 @@ venv/
 .venv/
 venv_indictrans/
 
-# Environment variables
+# Environment variables (and copies: they hold the DB password and JWT secret)
 .env
+.env.*
+!.env.example
 
 # Python cache
 __pycache__/
@@ -27,8 +29,8 @@ data/**/*.json
 data/raw_json/
 data/cleaned_json/
 
-# ChromaDB local storage
-chroma_data/
+# ChromaDB local storage (every store and backup folder)
+chroma_data*/
 
 # Eval run outputs
 evals/results/
@@ -36,5 +38,10 @@ evals/results/
 # Logs
 *.log
 
-# ChromaDB Vector Database
-chroma_data/ 
+# Backup copies and debug output
+*.bak
+*.bak-*
+*_out.txt
+*_debug.txt
+*_log.txt
+evaluation_log.txt

@@ -1059,6 +1059,15 @@ class RAGPipeline(
             f"{sorted({c['source_index'] for c in kept_claims})}",
             flush=True,
         )
+        # One line per answer listing the cited documents; the eval runner
+        # scores fatwa answers from it (their visible citation has no ID).
+        print(
+            "[RAG] Cited documents: "
+            + " ".join(dict.fromkeys(
+                str(c["document"].get("id") or "") for c in kept_claims
+            )),
+            flush=True,
+        )
         print(
             f"[RAG] Final answer: {answer}",
             flush=True,

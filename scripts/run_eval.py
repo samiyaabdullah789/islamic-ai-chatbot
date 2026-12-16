@@ -77,6 +77,7 @@ LANGUAGES = {"english", "roman_urdu", "urdu"}
 
 # Log lines printed by the pipeline and the Ollama client.
 REFUSAL_LINE = re.compile(r"\[RAG\] Refusal stage: (.+)")
+CITED_DOCS_LINE = re.compile(r"\[RAG\] Cited documents: (.*)")
 RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
@@ -127,6 +128,20 @@ def document_ref(document: dict, ref_type: str) -> str:
         f"{metadata.get('book')}-"
         f"{metadata.get('hadith_number')}"
     )
+
+
+def record_key(doc_id: str) -> str:
+    """A record's ID without its chunk part: source-2-chunk-116-0,
+    source-2-chunk-116-1, source-2-chunk-116-all and the eval files'
+    prefix form source-2-chunk-116- are one record."""
+    return re.sub(r"-chunk-(\d+)-(?:\d+|all)?$", r"-chunk-\1", doc_id)
+
+
+def cited_documents(log: str) -> list[str]:
+    """Document IDs the answer cites, from the pipeline's log line.
+    Empty for a refusal."""
+    lines = CITED_DOCS_LINE.findall(log)
+    return lines[-1].split() if lines else []
 
 
 def matches_expected(ref: str, case: dict, ref_type: str) -> bool:
@@ -325,19 +340,28 @@ async def check_retrieval(case: dict, ref_type: str) -> dict:
     }
 
 
-def score_case(case: dict, answer: str, retrieval: dict, ref_type: str) -> tuple[str, list[str], bool]:
+def score_case(
+    case: dict, answer: str, retrieval: dict, ref_type: str, cited_docs: list[str] = (),
+) -> tuple[str, list[str], bool]:
     refused = answer.strip() in FALLBACKS
 
     if ref_type == "doc_id":
-        # Record IDs are not in SeekersGuidance citations yet.
+        # Scored on the documents the answer actually cites (logged by the
+        # pipeline), not on a separate search: a correct answer citing a
+        # fatwa instead of the expected hadith is WRONG_REF, and an answer
+        # citing the expected hadith passes wherever it ranked.
         if case["type"] == "refuse":
             return ("PASS" if refused else "FAIL"), [], refused
 
         if refused:
             return "REFUSED", [], refused
 
-        if retrieval["in_context"]:
-            return "PASS", [], refused
+        expected = {record_key(e) for e in case.get("expected_doc_ids", [])}
+        if any(record_key(d) in expected for d in cited_docs):
+            return "PASS", cited_docs, refused
+
+        if cited_docs:
+            return "WRONG_REF", cited_docs, refused
 
         return "NO_EVIDENCE", [], refused
 
@@ -398,7 +422,9 @@ async def run_case(case: dict, verbose: bool, ref_type: str) -> dict:
 
     seconds = round(time.perf_counter() - start, 2)
 
-    status, cited_refs, refused = score_case(case, answer, retrieval, ref_type)
+    status, cited_refs, refused = score_case(
+        case, answer, retrieval, ref_type, cited_documents(answer_log.getvalue())
+    )
 
     return {
         "id": case["id"],
@@ -506,7 +532,7 @@ def print_summary(results: list[dict], ref_type: str) -> None:
 
     if ref_type == "doc_id":
         print(
-            "Answered with expected record in context:",
+            "Answer cites the expected record:",
             pct(count(answer_cases, lambda r: r["status"] == "PASS"), len(answer_cases)),
         )
     else:
