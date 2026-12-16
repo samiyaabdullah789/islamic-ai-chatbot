@@ -437,6 +437,37 @@ class RecordsMixin:
             or str(metadata.get("url") or "").strip()
         )
 
+    @classmethod
+    def _reserve_hadith(cls, documents, limit, reserve, log=True):
+        """Keep the normal top `limit`, but make sure up to `reserve` of
+        them are hadith (not fatwa records): the best-ranked hadith below
+        the cut replace the lowest-ranked records.
+
+        With all sources searched, a fatwa that quotes a hadith often
+        outranks the hadith itself, so the hadith never reached evidence
+        selection. Selection and every later check still decide whether
+        a hadith is used.
+        """
+        top = list(documents[:limit])
+        missing = reserve - sum(1 for d in top if not cls._is_record_passage(d))
+        if missing <= 0:
+            return top
+        extra = [
+            d for d in documents[limit:] if not cls._is_record_passage(d)
+        ][:missing]
+        for document in extra:
+            for position in range(len(top) - 1, -1, -1):
+                if cls._is_record_passage(top[position]):
+                    del top[position]
+                    top.append(document)
+                    break
+        if extra and log:
+            print(
+                f"[RAG HADITH] Kept {len(extra)} hadith ranked below {limit}",
+                flush=True,
+            )
+        return top
+
     def _retry_record(self, stage, message, passages=None, rejected_claims=(), exclude_documents=()):
         """Summarise a failed first attempt so the retry cannot repeat it.
 
