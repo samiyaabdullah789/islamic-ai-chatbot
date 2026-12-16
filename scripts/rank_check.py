@@ -23,11 +23,10 @@ import contextlib
 import io
 import json
 import os
+import time
 from pathlib import Path
 
 from scripts.run_eval import document_ref, matches_expected
-import time
-
 from app.rag.attempt import Attempt, Finished
 from app.rag.pipeline import rag_pipeline
 from app.rag.reranker import rag_reranker
@@ -132,9 +131,9 @@ async def main():
         print("\nPassages sent to answer generation (* = expected document):")
         for case in cases:
             with contextlib.redirect_stdout(io.StringIO()):
-                note, rows = await selected(case, ref_type)
+                note, picked = await selected(case, ref_type)
             print(f"\n{case['id']}: {case['question']}  [{note}]")
-            for mark, kind, doc_id, text in rows:
+            for mark, kind, doc_id, text in picked:
                 print(f"  {mark} {kind} {doc_id[:34]:34} {text}")
     print()
     for n in RESERVES:
