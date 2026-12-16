@@ -2,7 +2,7 @@ import re
 
 
 class PromptsMixin:
-    """The answer-generation system prompt."""
+    """The answer-generation prompt."""
 
     @staticmethod
     def _example_source_index(source_context):
@@ -155,3 +155,109 @@ class PromptsMixin:
             "If the evidence is insufficient, return {\"claims\":[]}.\n\n"
             f"AVAILABLE PASSAGES:\n{source_context}"
         )
+
+    def _generation_messages(self, attempt):
+        """The answer-generation prompt for the chosen passages.
+
+        Also stores the evidence catalog and whether any passage is a
+        fatwa Q&A record (record_mode) on the attempt.
+        """
+        passages = attempt.passages
+        primary_record_id = attempt.primary_record_id
+        source_context_parts = []
+        for passage in passages:
+            metadata = passage["metadata"]
+            source_context_parts.append(
+                f"PASSAGE {passage['source_index']}\n"
+                f"Source: "
+                f"{metadata.get('source_name', 'Unknown')}\n"
+                f"Source ID: "
+                f"{metadata.get('source_id', 'Unknown')}\n"
+                f"Madhhab: "
+                f"{metadata.get('madhhab') or 'Not specified'}\n"
+                f"Content:\n{passage['content']}"
+            )
+        source_context = "\n\n".join(
+            source_context_parts
+        )
+        evidence_catalog, evidence_text = self._build_evidence_catalog(passages)
+        record_mode = any(self._is_record_passage(p) for p in passages)
+        system_prompt = self._build_system_prompt(
+            source_context,
+            attempt.madhhab,
+            attempt.general_question,
+        )
+        system_prompt += (
+            "\n\nEVIDENCE CATALOG RULE:\n"
+            "Use evidence_id from the exact source-owned evidence catalog below. "
+            "Never invent an evidence ID. Each claim must contain text, "
+            "source_index and evidence_id. Do not include a quote field. "
+            "Do not combine separate evidence spans into one claim. "
+            "For numbered lists use the ID of each numbered item. "
+            "The system will resolve the source quotation itself. "
+            "For generic questions, distinguish named subtypes and special cases. "
+            "If no evidence directly answers, return an empty claims list.\n"
+            f"EVIDENCE CATALOG:\n{evidence_text}\n"
+            'Example output: {"claims":[{"text":"A source-supported statement.",'
+            '"source_index":0,"evidence_id":"P0E1"}]} '
+            "Use actual IDs and indexes from the catalog, not example values."
+        )
+        if record_mode:
+            system_prompt += (
+                "\n\nFATWA Q&A RULES:\n"
+                "Each Q&A passage answers another person's question. Use a "
+                "passage's ruling only when its source question matches the "
+                "user's act, situation, and the person or relationship "
+                "involved (giving to one's own parents is not the same as a "
+                "wife giving to her in-laws). "
+                "Write each claim for the user's own situation; do not copy "
+                "the original asker's details such as 'she' or 'your wife'. "
+                "When passages give different scholars' or schools' "
+                "positions, give each position in its own claim and keep its "
+                "attribution (for example 'According to Abu Yusuf and "
+                "Muhammad, ...'). "
+                "For a question about legal status, state the status in the "
+                "passage's own terms (obligatory, wajib, sunna, permissible, "
+                "not permissible).\n"
+                "COMPLETE ANSWER: from the passage whose source question "
+                "matches the user's question, give (1) the ruling, (2) the "
+                "reason the passage gives for it, and (3) any condition, "
+                "exception or limit it states (for example 'while "
+                "travelling', 'only if ...', 'unless ...'), each as its own "
+                "claim with its own evidence_id. Never drop a condition that "
+                "limits the ruling. Each claim must be a full sentence that "
+                "names the act it is about. Use at most 4 claims per passage.\n"
+            )
+            required = next(
+                (
+                    p["source_index"] for p in passages
+                    if primary_record_id
+                    and str(p["document"].get("id") or "") == primary_record_id
+                ),
+                None,
+            )
+            if required is not None:
+                system_prompt += (
+                    f"MAIN RECORD: PASSAGE {required} was selected as the main "
+                    "ruling for this question. Include at least one claim taken "
+                    f"from PASSAGE {required} if its source question matches the "
+                    "user's act and the person involved; otherwise do not use it. "
+                    "Then add other positions if present.\n"
+                )
+        attempt.evidence_catalog = evidence_catalog
+        attempt.record_mode = record_mode
+        return [
+            {
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Original question: {attempt.question}\n"
+                    f"Resolved question: {attempt.retrieval_query}\n"
+                    "Answer this exact question using "
+                    "only the available source passages."
+                ),
+            },
+        ]
