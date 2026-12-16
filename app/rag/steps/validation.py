@@ -242,7 +242,18 @@ class ValidationMixin:
                     claim_words = set(re.findall(r"[a-z]+", str(item.get("text") or "").casefold()))
                     span_words = set(re.findall(r"[a-z]+", resolved[1].casefold()))
                     cited_score = len(claim_words & span_words) / len(claim_words) if claim_words else 1.0
-                    if cited_score < 0.5:
+                    cited_passage = passage_map.get(resolved[0])
+                    if (
+                        cited_score < 0.5
+                        # Never move a claim off a hadith. A narration is a
+                        # dialogue split into short sentences, so a correct
+                        # paraphrase matches its one span poorly, while a
+                        # fatwa quoting the same hadith matches well: "Who
+                        # deserves the best treatment, my mother or my
+                        # father?" lost its Bukhari citation this way. The
+                        # verifier still sees the whole hadith.
+                        and (cited_passage is None or self._is_record_passage(cited_passage))
+                    ):
                         better = self._match_record_evidence(
                             item.get("text"), None, evidence_catalog, passage_map
                         )
