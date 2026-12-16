@@ -3,6 +3,7 @@ import time
 from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
 from app.llm.client import ollama_client
+from app.rag.attempt import Attempt, Finished
 from app.rag.steps.text_utils import TextUtilsMixin
 from app.rag.steps.query import QueryMixin
 from app.rag.steps.records import RecordsMixin
@@ -125,6 +126,12 @@ class RAGPipeline(
         _retry_mode: bool = False,
         _previous_attempt: dict | None = None,
     ) -> str:
+        """One answer attempt, run as a sequence of steps.
+
+        Each step reads and updates the Attempt. A step that decides the
+        reply early (a refusal, or the result of the one retry) raises
+        Finished with that reply.
+        """
         pipeline_start = time.perf_counter()
         question = question.strip()
         response_language = self._detect_language(question)
@@ -164,9 +171,60 @@ class RAGPipeline(
             ),
             flush=True,
         )
+        attempt = Attempt(
+            question=question,
+            conversation_history=conversation_history,
+            madhhab=madhhab,
+            retry_mode=_retry_mode,
+            previous_attempt=_previous_attempt,
+            response_language=response_language,
+            retrieval_query=retrieval_query,
+            general_question=general_question,
+            pipeline_start=pipeline_start,
+        )
+        try:
+            await self._find_candidates(attempt)
+            await self._choose_passages(attempt)
+            messages = self._generation_messages(attempt)
+            await self._generate_claims(attempt, messages)
+            await self._check_claims(attempt)
+            await self._verify_answer(attempt)
+            await self._audit_answer(attempt)
+            self._compose_answer(attempt)
+            return await self._finish_answer(attempt)
+        except Finished as finished:
+            return finished.reply
+
+    async def _retry(self, attempt, previous_attempt):
+        return await self.generate(
+            attempt.question,
+            attempt.conversation_history,
+            attempt.madhhab,
+            _retry_mode=True,
+            _previous_attempt=previous_attempt,
+        )
+
+    async def _retry_or_refuse(
+        self, attempt, log, stage, message, passages=None, rejected_claims=()
+    ):
+        """First attempt: retry once and reply with the retry's result.
+        On the retry itself: refuse."""
+        if not attempt.retry_mode:
+            if log:
+                print(log, flush=True)
+            raise Finished(await self._retry(
+                attempt,
+                self._retry_record(stage, message, passages, rejected_claims),
+            ))
+        raise Finished(self._refuse(stage, message))
+
+    async def _find_candidates(self, attempt):
+        """Search, rerank and order the candidate documents."""
+        retrieval_query = attempt.retrieval_query
+        madhhab = attempt.madhhab
         start = time.perf_counter()
         documents, definition_topic = await self._retrieve_with_definition_expansion(
-            retrieval_query, madhhab, general_question, _retry_mode
+            retrieval_query, madhhab, attempt.general_question, attempt.retry_mode
         )
         print(
             "[TIMING] ChromaDB retrieval: "
@@ -174,10 +232,10 @@ class RAGPipeline(
             flush=True,
         )
         if not documents:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "no documents retrieved",
                 self.MISSING_MESSAGE,
-            )
+            ))
         documents = self._consolidate_record_chunks(documents)
         self._log_documents(
             "Retrieved candidates (before rerank)",
@@ -185,7 +243,7 @@ class RAGPipeline(
             self.RETRIEVAL_LIMIT,
         )
         start = time.perf_counter()
-        madhhab_policy = self._madhhab_policy_active(madhhab, general_question)
+        madhhab_policy = self._madhhab_policy_active(madhhab, attempt.general_question)
         exact_records = self._exact_question_records(retrieval_query, documents)
         documents = await rag_reranker.rerank(
             retrieval_query,
@@ -240,17 +298,25 @@ class RAGPipeline(
             flush=True,
         )
         if not documents:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "reranker returned nothing",
                 self.MISSING_MESSAGE,
-            )
+            ))
         self._log_documents(
             "Reranked evidence candidates (before selection)",
             documents,
             self.EVIDENCE_CANDIDATE_POOL,
         )
+        attempt.documents = documents
+        attempt.definition_topic = definition_topic
+
+    async def _choose_passages(self, attempt):
+        """Pick the passages (at most MAX_PASSAGES) sent to generation."""
+        retrieval_query = attempt.retrieval_query
+        definition_topic = attempt.definition_topic
+        previous_attempt = attempt.previous_attempt
         passages = self._prepare_passages(
-            documents
+            attempt.documents
         )
         if definition_topic:
             generic_passages = [
@@ -265,18 +331,18 @@ class RAGPipeline(
                 )
                 passages = generic_passages
         if not passages:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "no usable passages",
                 self.MISSING_MESSAGE,
-            )
+            ))
         all_passages_for_audit = list(passages)
         # Filter out passages that discuss the same words but do not
         # actually answer the question. This is a candidate filter, not
         # a substitute for quote validation and claim verification.
         primary_record_id = None
-        if _retry_mode:
+        if attempt.retry_mode:
             print("[RAG RETRY] Using all reranked candidates for recovery", flush=True)
-            excluded_ids = (_previous_attempt or {}).get("excluded_doc_ids") or set()
+            excluded_ids = (previous_attempt or {}).get("excluded_doc_ids") or set()
             if excluded_ids:
                 before = len(passages)
                 passages = [
@@ -289,7 +355,6 @@ class RAGPipeline(
                     flush=True,
                 )
         else:
-            candidate_count = len(passages)
             passages = await self._select_relevant_passages(
                 retrieval_query, passages
             )
@@ -316,13 +381,9 @@ class RAGPipeline(
                 passages = [direct_candidates[0]] + passages[:self.MAX_PASSAGES - 1]
                 print("[RAG PRIORITY] Restored direct frequency evidence after selection", flush=True)
         if not passages:
-            if not _retry_mode:
-                print("[RAG RETRY] Evidence selection failed; retrying", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("no passage passed comparative evidence selection", self.MISSING_MESSAGE),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] Evidence selection failed; retrying",
                 "no passage passed comparative evidence selection",
                 self.MISSING_MESSAGE,
             )
@@ -365,10 +426,10 @@ class RAGPipeline(
                     f"{[p['source_index'] for p in extras]}", flush=True,
                 )
                 passages.extend(extras)
-        if _retry_mode and (_previous_attempt or {}).get("primary_record_id"):
+        if attempt.retry_mode and (previous_attempt or {}).get("primary_record_id"):
             # Retry after an answer that left out the main ruling: keep
             # requiring it (and putting it first) if that record is present.
-            carried = _previous_attempt["primary_record_id"]
+            carried = previous_attempt["primary_record_id"]
             if any(str(p["document"].get("id") or "") == carried for p in passages[:self.MAX_PASSAGES]):
                 primary_record_id = carried
         # Keep a wider candidate pool for evidence comparison, but do not
@@ -387,9 +448,9 @@ class RAGPipeline(
             self.MAX_PASSAGES,
         )
         if (
-            _retry_mode
-            and _previous_attempt
-            and _previous_attempt.get("passage_ids") == self._passage_ids(passages)
+            attempt.retry_mode
+            and previous_attempt
+            and previous_attempt.get("passage_ids") == self._passage_ids(passages)
             # This retry uses a different prompt (it names the passage that
             # holds the main ruling), so the same evidence is not a repeat.
             and not primary_record_id
@@ -397,106 +458,17 @@ class RAGPipeline(
             # Same evidence, same question and the same prompt: the model
             # would fail exactly as before. Return the first attempt's
             # outcome instead of spending more LLM calls.
-            return self._refuse(
+            raise Finished(self._refuse(
                 "retry would reuse identical evidence after: "
-                f"{_previous_attempt.get('stage')}",
-                _previous_attempt.get("message") or self.MISSING_MESSAGE,
-            )
-        source_context_parts = []
-        for passage in passages:
-            metadata = passage["metadata"]
-            source_context_parts.append(
-                f"PASSAGE {passage['source_index']}\n"
-                f"Source: "
-                f"{metadata.get('source_name', 'Unknown')}\n"
-                f"Source ID: "
-                f"{metadata.get('source_id', 'Unknown')}\n"
-                f"Madhhab: "
-                f"{metadata.get('madhhab') or 'Not specified'}\n"
-                f"Content:\n{passage['content']}"
-            )
-        source_context = "\n\n".join(
-            source_context_parts
-        )
-        evidence_catalog, evidence_text = self._build_evidence_catalog(passages)
-        record_mode = any(self._is_record_passage(p) for p in passages)
-        system_prompt = self._build_system_prompt(
-            source_context,
-            madhhab,
-            general_question,
-        )
-        system_prompt += (
-            "\n\nEVIDENCE CATALOG RULE:\n"
-            "Use evidence_id from the exact source-owned evidence catalog below. "
-            "Never invent an evidence ID. Each claim must contain text, "
-            "source_index and evidence_id. Do not include a quote field. "
-            "Do not combine separate evidence spans into one claim. "
-            "For numbered lists use the ID of each numbered item. "
-            "The system will resolve the source quotation itself. "
-            "For generic questions, distinguish named subtypes and special cases. "
-            "If no evidence directly answers, return an empty claims list.\n"
-            f"EVIDENCE CATALOG:\n{evidence_text}\n"
-            'Example output: {"claims":[{"text":"A source-supported statement.",'
-            '"source_index":0,"evidence_id":"P0E1"}]} '
-            "Use actual IDs and indexes from the catalog, not example values."
-        )
-        if record_mode:
-            system_prompt += (
-                "\n\nFATWA Q&A RULES:\n"
-                "Each Q&A passage answers another person's question. Use a "
-                "passage's ruling only when its source question matches the "
-                "user's act, situation, and the person or relationship "
-                "involved (giving to one's own parents is not the same as a "
-                "wife giving to her in-laws). "
-                "Write each claim for the user's own situation; do not copy "
-                "the original asker's details such as 'she' or 'your wife'. "
-                "When passages give different scholars' or schools' "
-                "positions, give each position in its own claim and keep its "
-                "attribution (for example 'According to Abu Yusuf and "
-                "Muhammad, ...'). "
-                "For a question about legal status, state the status in the "
-                "passage's own terms (obligatory, wajib, sunna, permissible, "
-                "not permissible).\n"
-                "COMPLETE ANSWER: from the passage whose source question "
-                "matches the user's question, give (1) the ruling, (2) the "
-                "reason the passage gives for it, and (3) any condition, "
-                "exception or limit it states (for example 'while "
-                "travelling', 'only if ...', 'unless ...'), each as its own "
-                "claim with its own evidence_id. Never drop a condition that "
-                "limits the ruling. Each claim must be a full sentence that "
-                "names the act it is about. Use at most 4 claims per passage.\n"
-            )
-            required = next(
-                (
-                    p["source_index"] for p in passages
-                    if primary_record_id
-                    and str(p["document"].get("id") or "") == primary_record_id
-                ),
-                None,
-            )
-            if required is not None:
-                system_prompt += (
-                    f"MAIN RECORD: PASSAGE {required} was selected as the main "
-                    "ruling for this question. Include at least one claim taken "
-                    f"from PASSAGE {required} if its source question matches the "
-                    "user's act and the person involved; otherwise do not use it. "
-                    "Then add other positions if present.\n"
-                )
-        messages = [
-            {
-                "role": "system",
-                "content": system_prompt,
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Original question: {question}\n"
-                    f"Resolved question: {retrieval_query}\n"
-                    "Answer this exact question using "
-                    "only the available source passages."
-                ),
-            },
-        ]
+                f"{previous_attempt.get('stage')}",
+                previous_attempt.get("message") or self.MISSING_MESSAGE,
+            ))
+        attempt.passages = passages
+        attempt.all_passages_for_audit = all_passages_for_audit
+        attempt.primary_record_id = primary_record_id
+
+    async def _generate_claims(self, attempt, messages):
+        """Ask the model for claims (JSON), repairing invalid JSON once."""
         start = time.perf_counter()
         raw_response = await ollama_client.generate(
             messages,
@@ -545,18 +517,25 @@ class RAGPipeline(
                 print("[RAG JSON] Recovery succeeded", flush=True)
             except (ValueError, TypeError) as recovery_error:
                 print(f"[RAG JSON] Recovery failed: {recovery_error}", flush=True)
-                return self._refuse("generation JSON invalid", self.INVALID_MESSAGE)
+                raise Finished(self._refuse("generation JSON invalid", self.INVALID_MESSAGE))
         if not raw_claims:
-            if not _retry_mode:
-                print("[RAG RETRY] No claims; trying alternate evidence", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("model reported insufficient evidence", self.MISSING_MESSAGE, passages),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] No claims; trying alternate evidence",
                 "model reported insufficient evidence",
                 self.MISSING_MESSAGE,
+                attempt.passages,
             )
+        attempt.raw_claims = raw_claims
+
+    async def _check_claims(self, attempt):
+        """Code checks before the verifier: quotes, scope, conditions."""
+        retrieval_query = attempt.retrieval_query
+        passages = attempt.passages
+        evidence_catalog = attempt.evidence_catalog
+        record_mode = attempt.record_mode
+        primary_record_id = attempt.primary_record_id
+        raw_claims = attempt.raw_claims
         # The model may repeat identical claims in one JSON output.
         # Deduplicate exact equivalents, without merging distinct claims.
         seen_claims = set()
@@ -603,15 +582,16 @@ class RAGPipeline(
                 self._normalize_text(item["text"]) for item in added_conditions
             }
             raw_claims = raw_claims + added_conditions
+        attempt.raw_claims = raw_claims
         verified_claims = self._validate_claims(
             raw_claims,
             passages,
             evidence_catalog=evidence_catalog,
         )
         rejected_evidence = (
-            (_previous_attempt or {}).get("rejected_evidence") or set()
+            (attempt.previous_attempt or {}).get("rejected_evidence") or set()
         )
-        if _retry_mode and rejected_evidence and verified_claims:
+        if attempt.retry_mode and rejected_evidence and verified_claims:
             reused = [
                 claim for claim in verified_claims
                 if self._evidence_key(claim) in rejected_evidence
@@ -627,10 +607,10 @@ class RAGPipeline(
                     if self._evidence_key(claim) not in rejected_evidence
                 ]
                 if not verified_claims:
-                    return self._refuse(
+                    raise Finished(self._refuse(
                         "retry reused evidence already judged irrelevant",
                         self.MISSING_MESSAGE,
-                    )
+                    ))
         if record_mode and verified_claims:
             scoped = []
             for number, claim in enumerate(verified_claims, start=1):
@@ -670,18 +650,15 @@ class RAGPipeline(
             flush=True,
         )
         if not verified_claims:
-            if not _retry_mode:
-                print("[RAG RETRY] No valid claims; trying alternate evidence", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("no claim had a verifiable quote", self.INVALID_MESSAGE, passages),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] No valid claims; trying alternate evidence",
                 "no claim had a verifiable quote",
                 self.INVALID_MESSAGE,
+                passages,
             )
         hadith_request = self._is_hadith_request(
-            question
+            attempt.question
         )
         if hadith_request:
             first = verified_claims[0]
@@ -700,52 +677,61 @@ class RAGPipeline(
                 }
             ]
             generated_count = 1
+        attempt.generated_count = generated_count
+        attempt.added_condition_keys = added_condition_keys
+        attempt.verified_claims = verified_claims
+        attempt.hadith_request = hadith_request
+
+    async def _verify_answer(self, attempt):
+        """LLM verifier, then the code's completeness and shape checks."""
+        retrieval_query = attempt.retrieval_query
+        passages = attempt.passages
+        record_mode = attempt.record_mode
+        verified_claims = attempt.verified_claims
         check = await self._verify_claims(
             question=retrieval_query,
-            original_question=question,
+            original_question=attempt.question,
             claims=verified_claims,
-            madhhab=madhhab,
+            madhhab=attempt.madhhab,
             context_passages=passages if record_mode else None,
         )
         if check is None:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "verifier output invalid",
                 self.INVALID_MESSAGE,
-            )
+            ))
         if check["contradicted"]:
-            if record_mode and not _retry_mode:
+            if record_mode and not attempt.retry_mode:
                 # Another supplied fatwa states the opposite ruling. Retry
                 # once without the contradicted record instead of refusing
                 # an answer the other record may give correctly.
                 print("[RAG RETRY] Claim contradicted by another record; retrying without it", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record(
+                raise Finished(await self._retry(
+                    attempt,
+                    self._retry_record(
                         "verifier found a contradicted claim", self.INVALID_MESSAGE, passages,
                         check["contradicted_claims"], check["contradicted_claims"],
                     ),
-                )
-            return self._refuse(
+                ))
+            raise Finished(self._refuse(
                 "verifier found a contradicted claim",
                 self.INVALID_MESSAGE,
-            )
+            ))
         if not check["answers_question"]:
-            if not _retry_mode:
-                print("[RAG RETRY] Answer did not address question", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("evidence does not answer the question", self.MISSING_MESSAGE, passages, check.get("irrelevant", [])),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] Answer did not address question",
                 "evidence does not answer the question",
                 self.MISSING_MESSAGE,
+                passages,
+                check.get("irrelevant", []),
             )
         kept_claims = check["kept"]
         if not kept_claims:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "no claim supported by its source",
                 self.INVALID_MESSAGE,
-            )
+            ))
         # Quote mismatches were already excluded by _validate_claims.
         # Measure verifier agreement among claims with verified source
         # quotes, rather than penalizing the answer a second time for
@@ -755,38 +741,45 @@ class RAGPipeline(
         supported_ratio = supported_count / max(valid_quote_count, 1)
         print(
             f"[RAG] Validation summary: "
-            f"generated={generated_count} | "
+            f"generated={attempt.generated_count} | "
             f"valid_quotes={valid_quote_count} | "
             f"supported={supported_count} | "
             f"support_ratio={supported_ratio:.2f}",
             flush=True,
         )
         if supported_ratio < self.MIN_KEPT_RATIO:
-            return self._refuse(
+            raise Finished(self._refuse(
                 "too many quote-valid claims failed evidence verification",
                 self.INVALID_MESSAGE,
-            )
-        if not hadith_request and not self._answer_is_complete(
-            retrieval_query, raw_claims, kept_claims
+            ))
+        if not attempt.hadith_request and not self._answer_is_complete(
+            retrieval_query, attempt.raw_claims, kept_claims
         ):
-            if not _retry_mode:
-                print("[RAG RETRY] Incomplete list; retrying with all candidates", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("verified answer missing requested enumerated items", self.INVALID_MESSAGE, passages),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] Incomplete list; retrying with all candidates",
                 "verified answer missing requested enumerated items",
                 self.INVALID_MESSAGE,
+                passages,
             )
         if not self._direct_answer_shape_valid(retrieval_query, kept_claims):
-            if not _retry_mode:
-                print("[RAG RETRY] Missing directly requested answer shape", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("answer type does not match question", self.INVALID_MESSAGE, passages),
-                )
-            return self._refuse("answer type does not match question", self.INVALID_MESSAGE)
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] Missing directly requested answer shape",
+                "answer type does not match question",
+                self.INVALID_MESSAGE,
+                passages,
+            )
+        attempt.kept_claims = kept_claims
+
+    async def _audit_answer(self, attempt):
+        """Independent relevance audit and the relationship / main-record checks."""
+        retrieval_query = attempt.retrieval_query
+        passages = attempt.passages
+        record_mode = attempt.record_mode
+        primary_record_id = attempt.primary_record_id
+        added_condition_keys = attempt.added_condition_keys
+        kept_claims = attempt.kept_claims
         # A second, comparative relevance check sees every retrieved
         # passage, not only the passages cited by the answer.
         # Fatwa Q&A: audit against the passages the answer was built from.
@@ -795,9 +788,9 @@ class RAGPipeline(
         audit_result = await self._audit_answer_relevance(
             question=retrieval_query,
             claims=kept_claims,
-            passages=passages if record_mode else all_passages_for_audit,
+            passages=passages if record_mode else attempt.all_passages_for_audit,
             record_mode=record_mode,
-            original_question=question,
+            original_question=attempt.question,
         )
         asked_relations = (
             self._asked_relationship_groups(retrieval_query) if record_mode else set()
@@ -846,30 +839,25 @@ class RAGPipeline(
                     and audit_result.get("sources_disagree") is True,
                 }
         if not isinstance(audit_result, dict) or not audit_result.get("answers_question"):
-            if not _retry_mode:
-                print("[RAG RETRY] Relevance audit failed; retrying", flush=True)
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record(
-                        "independent relevance audit rejected the answer", self.INVALID_MESSAGE, passages,
-                        # Fatwa Q&A: these claims already passed the verifier
-                        # as supported and relevant. An audit-only rejection
-                        # must not block that evidence on the retry.
-                        [] if record_mode else (
-                            [claim for claim in kept_claims if claim not in audit_result.get("claims", [])]
-                            if isinstance(audit_result, dict) else []
-                        ),
-                    ),
-                )
-            return self._refuse(
+            await self._retry_or_refuse(
+                attempt,
+                "[RAG RETRY] Relevance audit failed; retrying",
                 "independent relevance audit rejected the answer",
                 self.INVALID_MESSAGE,
+                passages,
+                # Fatwa Q&A: these claims already passed the verifier
+                # as supported and relevant. An audit-only rejection
+                # must not block that evidence on the retry.
+                [] if record_mode else (
+                    [claim for claim in kept_claims if claim not in audit_result.get("claims", [])]
+                    if isinstance(audit_result, dict) else []
+                ),
             )
         # Use only claims that passed both source verification and the
         # independent question-relevance audit. Citations follow the subset.
         kept_claims = audit_result["claims"]
         sources_disagree = audit_result.get("sources_disagree") is True
-        if not hadith_request:
+        if not attempt.hadith_request:
             before = len(kept_claims)
             kept_claims = self._deduplicate_claims(kept_claims)
             if len(kept_claims) != before:
@@ -902,12 +890,13 @@ class RAGPipeline(
                 + ", ".join(sorted(asked_relations)),
                 flush=True,
             )
-            if not _retry_mode:
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt=self._retry_record("answer is about a different relationship", self.INVALID_MESSAGE, passages),
-                )
-            return self._refuse("answer is about a different relationship", self.INVALID_MESSAGE)
+            await self._retry_or_refuse(
+                attempt,
+                None,
+                "answer is about a different relationship",
+                self.INVALID_MESSAGE,
+                passages,
+            )
         if primary_record_id and not any(
             str(claim["document"].get("id") or "") == primary_record_id
             for claim in kept_claims
@@ -919,7 +908,7 @@ class RAGPipeline(
                 f"[RAG INTENT] Answer omits the primary record {primary_record_id}",
                 flush=True,
             )
-            if _retry_mode:
+            if attempt.retry_mode:
                 # S2: the selector's choice can itself be wrong ("Can my wife
                 # give zakat to my parents?" -> the record about one's OWN
                 # parents). A retry answer that passed every check is kept,
@@ -929,23 +918,33 @@ class RAGPipeline(
                     flush=True,
                 )
             else:
-                return await self.generate(
-                    question, conversation_history, madhhab, _retry_mode=True,
-                    _previous_attempt={
+                raise Finished(await self._retry(
+                    attempt,
+                    {
                         **self._retry_record("answer omitted the primary ruling record", self.INVALID_MESSAGE, passages),
                         "primary_record_id": primary_record_id,
                     },
-                )
+                ))
         if not self._direct_answer_shape_valid(retrieval_query, kept_claims):
-            return self._refuse("audit removed the requested answer", self.INVALID_MESSAGE)
-        if not hadith_request and not self._answer_is_complete(
-            retrieval_query, raw_claims, kept_claims
+            raise Finished(self._refuse("audit removed the requested answer", self.INVALID_MESSAGE))
+        if not attempt.hadith_request and not self._answer_is_complete(
+            retrieval_query, attempt.raw_claims, kept_claims
         ):
-            return self._refuse(
+            raise Finished(self._refuse(
                 "relevance audit removed required list items",
                 self.INVALID_MESSAGE,
-            )
-        if hadith_request:
+            ))
+        attempt.kept_claims = kept_claims
+        attempt.sources_disagree = sources_disagree
+
+    def _compose_answer(self, attempt):
+        """Order the verified claims and assemble the English answer."""
+        retrieval_query = attempt.retrieval_query
+        madhhab = attempt.madhhab
+        record_mode = attempt.record_mode
+        primary_record_id = attempt.primary_record_id
+        kept_claims = attempt.kept_claims
+        if attempt.hadith_request:
             answer = kept_claims[0]["text"]
         else:
             if primary_record_id:
@@ -958,7 +957,7 @@ class RAGPipeline(
                 kept_claims = self._direct_ruling_first(kept_claims, retrieval_query)
             madhhab_note = False
             differing_parts = None
-            if self._madhhab_policy_active(madhhab, general_question):
+            if self._madhhab_policy_active(madhhab, attempt.general_question):
                 kept_claims, madhhab_note = self._apply_madhhab_policy(
                     kept_claims, madhhab
                 )
@@ -979,7 +978,7 @@ class RAGPipeline(
             else:
                 display_claims = kept_claims
             answer = None
-            if record_mode and sources_disagree:
+            if record_mode and attempt.sources_disagree:
                 answer = self._assemble_differing_views(display_claims, retrieval_query)
                 if answer:
                     differing_parts = self._differing_view_parts(
@@ -988,30 +987,39 @@ class RAGPipeline(
             if not answer:
                 answer = self._assemble_answer(display_claims, question=retrieval_query)
             if not answer or self._is_incomplete_answer(answer):
-                return self._refuse(
+                raise Finished(self._refuse(
                     "assembled answer incomplete",
                     self.INVALID_MESSAGE,
-                )
+                ))
             if madhhab_note:
                 answer += (
                     f"\n\nNote: The {madhhab} ruling on this was not "
                     "found in the available sources; the positions above "
                     "are from other schools."
                 )
+            attempt.madhhab_note = madhhab_note
+            attempt.differing_parts = differing_parts
+        attempt.kept_claims = kept_claims
+        attempt.answer = answer
+
+    async def _finish_answer(self, attempt):
+        """Translate the verified answer and add the citations."""
+        kept_claims = attempt.kept_claims
+        response_language = attempt.response_language
         # Clean PDF artifacts only in user-visible text, after verification.
         # Keep source evidence unchanged for quote matching and auditing.
-        answer = self._clean_pdf_display_text(answer)
+        answer = self._clean_pdf_display_text(attempt.answer)
         # Translate only the verified answer, never the evidence or citations.
         # Translation is an LLM step, so multilingual wording still needs testing.
-        if not hadith_request:
+        if not attempt.hadith_request:
             views = None
             if (
-                differing_parts
-                and not madhhab_note
+                attempt.differing_parts
+                and not attempt.madhhab_note
                 and response_language in ("urdu", "roman_urdu")
             ):
                 views = await self._translate_differing_views(
-                    differing_parts, response_language
+                    attempt.differing_parts, response_language
                 )
             answer = views or await self._translate_verified_answer(
                 answer, response_language
@@ -1057,7 +1065,7 @@ class RAGPipeline(
         )
         print(
             "[TIMING] RAG pipeline total: "
-            f"{time.perf_counter() - pipeline_start:.2f}s",
+            f"{time.perf_counter() - attempt.pipeline_start:.2f}s",
             flush=True,
         )
         if not citations:
