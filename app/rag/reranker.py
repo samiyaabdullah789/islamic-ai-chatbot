@@ -707,6 +707,30 @@ class CrossEncoderReranker:
         self._lock = threading.Lock()
         self._heuristic = RAGReranker()
 
+    # Pairs scored per forward pass. With 32 pairs of 512 tokens the
+    # activations need ~2 GB, which PyTorch then keeps reserved. On the
+    # 11 GB server that pushed qwen3 (Ollama) out of GPU memory and made
+    # every LLM call about three times slower.
+    BATCH_SIZE = 8
+
+    @staticmethod
+    def _release_gpu_cache():
+        """Give the reranker's cached activation memory back to the GPU,
+        so Ollama keeps its model in GPU memory between reranks."""
+        if not str(settings.RERANKER_DEVICE).startswith("cuda"):
+            return
+        import torch
+
+        reserved = torch.cuda.memory_reserved() / 2**20
+        torch.cuda.empty_cache()
+        print(
+            "[RERANK] GPU memory: "
+            f"{torch.cuda.memory_allocated() / 2**20:.0f} MiB in use, "
+            f"{reserved:.0f} MiB reserved before release, "
+            f"{torch.cuda.memory_reserved() / 2**20:.0f} MiB after",
+            flush=True,
+        )
+
     def _load_model(self):
         with self._lock:
             if self._model is None:
@@ -748,13 +772,14 @@ class CrossEncoderReranker:
         ]
 
         start = time.perf_counter()
-        predictions = model.predict(pairs)
+        predictions = model.predict(pairs, batch_size=self.BATCH_SIZE)
 
         print(
             f"[TIMING] CrossEncoder inference: "
             f"{time.perf_counter() - start:.2f}s",
             flush=True,
         )
+        self._release_gpu_cache()
 
         scores = []
 
