@@ -3,9 +3,9 @@ Where do the expected documents land after reranking? No answer is
 generated, so this takes about 5 seconds per case.
 
 For each case in an eval set it runs the pipeline's search and rerank
-steps and prints the expected document's rank, and whether it reaches
-the 12 candidates sent to evidence selection with 0-3 slots kept for
-hadith (see RAGPipeline._reserve_hadith).
+steps and prints the expected document's rank, whether it reaches the
+12 candidates sent to evidence selection, and where the first hadith
+rank.
 
 With --select it also runs the pipeline's own search and evidence
 selection steps (one LLM call per case, ~10 s) and lists the passages
@@ -32,9 +32,6 @@ from app.rag.pipeline import rag_pipeline
 from app.rag.reranker import rag_reranker
 from app.rag.retriever import rag_retriever
 
-RESERVES = (0, 1, 2, 3)
-
-
 async def check(case, ref_type):
     p = rag_pipeline
     query = await p._build_retrieval_query(case["question"], case.get("history", []))
@@ -49,11 +46,7 @@ async def check(case, ref_type):
         return matches_expected(document_ref(document, ref_type), case, ref_type)
 
     rank = next((i + 1 for i, d in enumerate(ranked) if is_expected(d)), None)
-    pool = p.EVIDENCE_CANDIDATE_POOL
-    in_pool = {
-        n: any(is_expected(d) for d in p._reserve_hadith(ranked, pool, n, log=False))
-        for n in RESERVES
-    }
+    in_pool = any(is_expected(d) for d in ranked[:p.EVIDENCE_CANDIDATE_POOL])
     hadith_ranks = [i + 1 for i, d in enumerate(ranked) if not p._is_record_passage(d)]
     return rank, in_pool, hadith_ranks[:3]
 
@@ -116,13 +109,11 @@ async def main():
         with contextlib.redirect_stdout(io.StringIO()):
             rows.append((case, *await check(case, ref_type)))
 
-    header = f"{'case':28} {'category':10} {'rank':>5}  " + "  ".join(
-        f"res={n}" for n in RESERVES
-    ) + "  first hadith ranks"
+    header = f"{'case':28} {'category':10} {'rank':>5}  in 12  first hadith ranks"
     print(header)
     print("-" * len(header))
     for case, rank, in_pool, hadith_ranks in rows:
-        marks = "  ".join(f"{'yes' if in_pool[n] else ' - ':>5}" for n in RESERVES)
+        marks = f"{'yes' if in_pool else ' - ':>5}"
         print(
             f"{case['id'][:28]:28} {str(case.get('category', ''))[:10]:10} "
             f"{rank or '-':>5}  {marks}  {hadith_ranks}"
@@ -135,10 +126,8 @@ async def main():
             print(f"\n{case['id']}: {case['question']}  [{note}]")
             for mark, kind, doc_id, text in picked:
                 print(f"  {mark} {kind} {doc_id[:34]:34} {text}")
-    print()
-    for n in RESERVES:
-        hits = sum(1 for _, _, in_pool, _ in rows if in_pool[n])
-        print(f"reserve={n}: expected document in the 12 candidates for {hits}/{len(rows)} cases")
+    hits = sum(1 for _, _, in_pool, _ in rows if in_pool)
+    print(f"\nExpected document in the 12 candidates for {hits}/{len(rows)} cases")
 
 
 if __name__ == "__main__":
