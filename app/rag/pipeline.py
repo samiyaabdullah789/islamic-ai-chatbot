@@ -630,6 +630,7 @@ class RAGPipeline(
                         "retry reused evidence already judged irrelevant",
                         self.MISSING_MESSAGE,
                     ))
+        verified_claims = self._cite_quoted_hadith(verified_claims, passages)
         if record_mode and verified_claims:
             scoped = []
             for number, claim in enumerate(verified_claims, start=1):

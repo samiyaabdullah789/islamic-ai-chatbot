@@ -242,6 +242,51 @@ class EvidenceMixin:
         return catalog, "\n".join(blocks)
 
     @classmethod
+    def _cite_quoted_hadith(cls, claims, passages):
+        """A fatwa claim whose quote is a hadith that is itself among the
+        passages cites the hadith instead of the fatwa.
+
+        Fatwas often quote the hadith a question is about ("The strong is
+        not the one who overcomes the people by his strength..."), and the
+        model then cites the fatwa. The primary source is the better
+        citation. The verifier still checks the claim against the hadith.
+        """
+        hadiths = [p for p in passages if not cls._is_record_passage(p)]
+        if not hadiths:
+            return claims
+
+        def words(text):
+            return {w for w in re.findall(r"[a-z]+", str(text or "").casefold()) if len(w) >= 4}
+
+        result = []
+        for number, claim in enumerate(claims, 1):
+            quote_words = words(claim.get("quote"))
+            if cls._is_record_passage(claim) and len(quote_words) >= 6:
+                score, hadith = max(
+                    (
+                        (len(quote_words & words(h["source_answer"])) / len(quote_words), h)
+                        for h in hadiths
+                    ),
+                    key=lambda pair: pair[0],
+                )
+                if score >= 0.85:
+                    print(
+                        f"[RAG EVIDENCE] Claim {number}: its quote is the hadith in "
+                        f"passage {hadith['source_index']}; citing the hadith",
+                        flush=True,
+                    )
+                    claim = {
+                        **claim,
+                        "source_index": hadith["source_index"],
+                        "document": hadith["document"],
+                        "source_question": hadith["source_question"],
+                        "source_answer": hadith["source_answer"],
+                        "quote": hadith["source_answer"],
+                    }
+            result.append(claim)
+        return result
+
+    @classmethod
     def _match_record_evidence(cls, text, index, evidence_catalog, passage_map):
         """Fatwa records only: find the evidence span a claim was written from.
 

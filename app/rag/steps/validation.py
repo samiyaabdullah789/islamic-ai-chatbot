@@ -1099,7 +1099,7 @@ class ValidationMixin:
         "permissible", "evidence", "ruling", "prayer",
         # The question's own framing ("Does yellow MEAN my period is
         # over?"), not a detail of the user's situation.
-        "mean", "means",
+        "mean", "means", "truly", "really",
     })
 
     # T: one spelling for terms the records write in several ways.
