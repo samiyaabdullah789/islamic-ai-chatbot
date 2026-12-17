@@ -668,7 +668,7 @@ async def main() -> None:
     parser.add_argument("--only", nargs="+", help="Run only these case IDs")
     parser.add_argument(
         "--failed", action="store_true",
-        help="Run only the cases that did not pass in this eval's last saved run",
+        help="Run only the cases whose latest saved result for this eval is not PASS",
     )
     parser.add_argument("--verbose", action="store_true", help="Show pipeline debug output")
     parser.add_argument(
@@ -701,9 +701,14 @@ async def main() -> None:
         previous = sorted(RESULTS_DIR.glob(f"*-{eval_file.stem}.json"))
         if not previous:
             raise SystemExit(f"No saved run of {eval_file.name} yet; run it once without --failed")
-        last = json.loads(previous[-1].read_text(encoding="utf-8"))
-        failed_ids = {r["id"] for r in last if r.get("status") != "PASS"}
-        print(f"Last run: {previous[-1].name} ({len(failed_ids)} not passing)")
+        # Later files overwrite earlier ones, so a partial run (--only) only
+        # updates the cases it ran.
+        latest_status = {}
+        for path in previous:
+            for r in json.loads(path.read_text(encoding="utf-8")):
+                latest_status[r["id"]] = r.get("status")
+        failed_ids = {cid for cid, status in latest_status.items() if status != "PASS"}
+        print(f"Saved runs: {len(previous)} | not passing last time: {', '.join(sorted(failed_ids)) or 'none'}")
         cases = [case for case in cases if case["id"] in failed_ids]
 
     print(f"Eval set: {eval_file.name} ({ref_type})")
