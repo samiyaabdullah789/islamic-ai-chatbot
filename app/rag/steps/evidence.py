@@ -241,48 +241,72 @@ class EvidenceMixin:
                 blocks.append(f"{evidence_id}: {span}")
         return catalog, "\n".join(blocks)
 
+    # Words that say who spoke rather than what was said: a fatwa writes
+    # "the Prophet explained", the hadith "Allah's Apostle said".
+    NARRATION_WORDS = frozenset({
+        "prophet", "apostle", "messenger", "allah", "said", "says", "saying",
+        "explained", "stated", "told", "according", "that", "this", "with",
+        "from", "which", "will", "have", "they", "their", "there", "while",
+        "when", "what", "were", "been", "upon", "peace", "bless", "blessings",
+    })
+
     @classmethod
     def _cite_quoted_hadith(cls, claims, passages):
-        """A fatwa claim whose quote is a hadith that is itself among the
-        passages cites the hadith instead of the fatwa.
+        """A fatwa claim taken from a hadith the fatwa quotes cites that
+        hadith instead, when the hadith is itself among the passages.
 
         Fatwas often quote the hadith a question is about ("The strong is
         not the one who overcomes the people by his strength..."), and the
         model then cites the fatwa. The primary source is the better
         citation. The verifier still checks the claim against the hadith.
+        A claim counts as taken from the hadith when its quote lies inside
+        the hadith, or when the hadith lies inside its quote (a fatwa
+        paragraph quoting it) and the claim's own words are the hadith's.
         """
         hadiths = [p for p in passages if not cls._is_record_passage(p)]
         if not hadiths:
             return claims
 
         def words(text):
-            return {w for w in re.findall(r"[a-z]+", str(text or "").casefold()) if len(w) >= 4}
+            return {
+                w for w in re.findall(r"[a-z]+", str(text or "").casefold())
+                if len(w) >= 4 and w not in cls.NARRATION_WORDS
+            }
+
+        def inside(part, whole):
+            return len(part & whole) / len(part) if part else 0.0
 
         result = []
         for number, claim in enumerate(claims, 1):
-            quote_words = words(claim.get("quote"))
-            if cls._is_record_passage(claim) and len(quote_words) >= 6:
-                score, hadith = max(
-                    (
-                        (len(quote_words & words(h["source_answer"])) / len(quote_words), h)
-                        for h in hadiths
-                    ),
-                    key=lambda pair: pair[0],
-                )
-                if score >= 0.85:
-                    print(
-                        f"[RAG EVIDENCE] Claim {number}: its quote is the hadith in "
-                        f"passage {hadith['source_index']}; citing the hadith",
-                        flush=True,
+            if cls._is_record_passage(claim):
+                quote_words = words(claim.get("quote"))
+                text_words = words(claim.get("text"))
+                for hadith in hadiths:
+                    hadith_words = words(hadith["source_answer"])
+                    if len(hadith_words) < 4:
+                        continue
+                    quoted = (
+                        len(quote_words) >= 6 and inside(quote_words, hadith_words) >= 0.85
+                    ) or (
+                        inside(hadith_words, quote_words) >= 0.8
+                        and len(text_words) >= 4
+                        and inside(text_words, hadith_words) >= 0.8
                     )
-                    claim = {
-                        **claim,
-                        "source_index": hadith["source_index"],
-                        "document": hadith["document"],
-                        "source_question": hadith["source_question"],
-                        "source_answer": hadith["source_answer"],
-                        "quote": hadith["source_answer"],
-                    }
+                    if quoted:
+                        print(
+                            f"[RAG EVIDENCE] Claim {number}: taken from the hadith in "
+                            f"passage {hadith['source_index']}; citing the hadith",
+                            flush=True,
+                        )
+                        claim = {
+                            **claim,
+                            "source_index": hadith["source_index"],
+                            "document": hadith["document"],
+                            "source_question": hadith["source_question"],
+                            "source_answer": hadith["source_answer"],
+                            "quote": hadith["source_answer"],
+                        }
+                        break
             result.append(claim)
         return result
 
