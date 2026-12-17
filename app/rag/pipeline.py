@@ -309,6 +309,7 @@ class RAGPipeline(
         )
         attempt.documents = documents
         attempt.definition_topic = definition_topic
+        attempt.exact_record_ids = [str(d.get("id") or "") for d in exact_records]
 
     async def _choose_passages(self, attempt):
         """Pick the passages (at most MAX_PASSAGES) sent to generation."""
@@ -442,6 +443,24 @@ class RAGPipeline(
                 flush=True,
             )
             passages = passages[:self.MAX_PASSAGES]
+        if not primary_record_id and not attempt.retry_mode:
+            # The selector named no main passage, but a record asks the
+            # user's own question ("Does yellow mean my period is over?").
+            # Treat it as the main ruling: the prompt asks for a claim from
+            # it, and the audit cannot drop its verified claims. Without
+            # this the answer was built from neighbouring records about
+            # white discharge.
+            present = {str(p["document"].get("id") or "") for p in passages}
+            exact = next(
+                (i for i in attempt.exact_record_ids if i in present), None
+            )
+            if exact:
+                print(
+                    "[RAG EXACT] No primary from selection; using the record "
+                    f"that asks the same question: {exact}",
+                    flush=True,
+                )
+                primary_record_id = exact
         self._log_documents(
             "Final passages sent to generation",
             [p["document"] for p in passages],
@@ -611,6 +630,7 @@ class RAGPipeline(
                         "retry reused evidence already judged irrelevant",
                         self.MISSING_MESSAGE,
                     ))
+        verified_claims = self._cite_quoted_hadith(verified_claims, passages)
         if record_mode and verified_claims:
             scoped = []
             for number, claim in enumerate(verified_claims, start=1):

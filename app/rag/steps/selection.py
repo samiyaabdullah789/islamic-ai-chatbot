@@ -244,10 +244,26 @@ class SelectionMixin:
             # reranked one: the reranker's top passage can be off-topic
             # (e.g. nafl after witr instead of a second witr-behind-a-
             # Shafi'i fatwa), while the selector read the question.
-            alternative = next(
-                (i for i in supporting if i not in chosen),
-                None,
-            )
+            alternative = None
+            if (
+                self._is_record_passage(by_index[chosen[0]])
+                and not self._is_legal_status_question(question)
+            ):
+                # A fatwa was chosen for a question that is not about a
+                # legal status ("What advice did the Prophet give about
+                # anger?"): keep a hadith the selector supports, so the
+                # answer can cite the hadith rather than only the fatwa
+                # quoting it.
+                alternative = next(
+                    (i for i in supporting
+                     if i not in chosen and not self._is_record_passage(by_index[i])),
+                    None,
+                )
+            if alternative is None:
+                alternative = next(
+                    (i for i in supporting if i not in chosen),
+                    None,
+                )
             if alternative is None:
                 alternative = next(
                     (p["source_index"] for p in passages

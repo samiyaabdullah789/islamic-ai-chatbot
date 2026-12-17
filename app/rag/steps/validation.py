@@ -1097,6 +1097,9 @@ class ValidationMixin:
         "those", "under", "upon", "very", "what", "when", "where", "which",
         "while", "will", "with", "would", "your", "yours", "allowed",
         "permissible", "evidence", "ruling", "prayer",
+        # The question's own framing ("Does yellow MEAN my period is
+        # over?"), not a detail of the user's situation.
+        "mean", "means", "truly", "really",
     })
 
     # T: one spelling for terms the records write in several ways.
