@@ -78,6 +78,12 @@ LANGUAGES = {"english", "roman_urdu", "urdu"}
 # Log lines printed by the pipeline and the Ollama client.
 REFUSAL_LINE = re.compile(r"\[RAG\] Refusal stage: (.+)")
 CITED_DOCS_LINE = re.compile(r"\[RAG\] Cited documents: (.*)")
+# Pipeline log lines shown by --trace: what was selected, which claims
+# were kept or dropped and why, and the final answer.
+TRACE_LINE = re.compile(
+    r"\[(?:RAG (?:SELECT|EVIDENCE|VERIFY|AUDIT|SCOPE|INTENT|RETRY|MADHHAB|CONDITION|EXACT|PRIORITY)"
+    r"|RAG\] (?:Claims with valid|Final answer|Cited documents|Refusal stage|Validation summary))"
+)
 RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
@@ -421,6 +427,10 @@ async def run_case(case: dict, verbose: bool, ref_type: str) -> dict:
         }
 
     seconds = round(time.perf_counter() - start, 2)
+    trace = [
+        line for line in answer_log.getvalue().splitlines()
+        if TRACE_LINE.search(line)
+    ]
 
     status, cited_refs, refused = score_case(
         case, answer, retrieval, ref_type, cited_documents(answer_log.getvalue())
@@ -442,6 +452,7 @@ async def run_case(case: dict, verbose: bool, ref_type: str) -> dict:
         "metrics": quality_metrics(case, answer, answer_log.getvalue(), refused),
         "answer_seconds": answer_seconds,
         "seconds": seconds,
+        "trace": trace,
     }
 
 
@@ -656,6 +667,10 @@ async def main() -> None:
     )
     parser.add_argument("--only", nargs="+", help="Run only these case IDs")
     parser.add_argument("--verbose", action="store_true", help="Show pipeline debug output")
+    parser.add_argument(
+        "--trace", action="store_true",
+        help="After each case, show its key pipeline lines (selection, dropped claims, final answer)",
+    )
     args = parser.parse_args()
 
     eval_file = args.eval_file
@@ -687,6 +702,10 @@ async def main() -> None:
     for case in cases:
         result = await run_case(case, args.verbose, ref_type)
         print_result(result)
+        if args.trace:
+            for line in result.get("trace", []):
+                print(f"    | {line[:300]}")
+            print()
         results.append(result)
 
     print_summary(results, ref_type)
