@@ -666,6 +666,10 @@ async def main() -> None:
         help="Eval set to run (default: evals/bukhari_eval.json)",
     )
     parser.add_argument("--only", nargs="+", help="Run only these case IDs")
+    parser.add_argument(
+        "--failed", action="store_true",
+        help="Run only the cases that did not pass in this eval's last saved run",
+    )
     parser.add_argument("--verbose", action="store_true", help="Show pipeline debug output")
     parser.add_argument(
         "--trace", action="store_true",
@@ -692,6 +696,15 @@ async def main() -> None:
 
     if args.only:
         cases = [case for case in cases if case["id"] in args.only]
+
+    if args.failed:
+        previous = sorted(RESULTS_DIR.glob(f"*-{eval_file.stem}.json"))
+        if not previous:
+            raise SystemExit(f"No saved run of {eval_file.name} yet; run it once without --failed")
+        last = json.loads(previous[-1].read_text(encoding="utf-8"))
+        failed_ids = {r["id"] for r in last if r.get("status") != "PASS"}
+        print(f"Last run: {previous[-1].name} ({len(failed_ids)} not passing)")
+        cases = [case for case in cases if case["id"] in failed_ids]
 
     print(f"Eval set: {eval_file.name} ({ref_type})")
     print(f"RAG_TEST_SOURCE_ID: {os.getenv('RAG_TEST_SOURCE_ID') or 'All'}")
