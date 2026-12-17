@@ -60,6 +60,24 @@ class SelectionMixin:
         print("[RAG PRIORITY] Promoted direct count/frequency evidence", flush=True)
         return ordered
 
+    # The selector sees all 12 candidates at once. At 3000 characters each
+    # its prompt was the largest of the pipeline (~6000 tokens) and the
+    # slowest call. It only has to choose passages, so it gets the start
+    # of each answer; generation and the verifier still see the full text.
+    SELECTOR_PASSAGE_CHARS = 1200
+
+    @classmethod
+    def _selector_excerpt(cls, text):
+        text = str(text or "")
+        if len(text) <= cls.SELECTOR_PASSAGE_CHARS:
+            return text
+        cut = text[:cls.SELECTOR_PASSAGE_CHARS]
+        # End on a sentence boundary when one is close.
+        end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+        if end > cls.SELECTOR_PASSAGE_CHARS * 0.7:
+            cut = cut[:end + 1]
+        return cut + " ..."
+
     async def _select_relevant_passages(self, question, passages):
         """Compare evidence in different orders, adjudicating disagreements.
         This is a conservative experiment, not a guarantee of relevance.
@@ -77,7 +95,7 @@ class SelectionMixin:
                 blocks.append(
                     f"PASSAGE {passage['source_index']}\n"
                     f"Source question: {passage['source_question'] or '(none)'}\n"
-                    f"Source answer: {passage['source_answer'][:self.VERIFIER_PASSAGE_CHARS]}"
+                    f"Source answer: {self._selector_excerpt(passage['source_answer'])}"
                 )
             system = (
                 "You select evidence for an Islamic question-answering system. "
