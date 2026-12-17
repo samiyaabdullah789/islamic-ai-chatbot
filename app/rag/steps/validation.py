@@ -407,6 +407,32 @@ class ValidationMixin:
                 }
             )
         return verified
+    # The relevance audit's answer-type rules, also given to the verifier
+    # so one LLM call can do both jobs (see RAG_SEPARATE_AUDIT).
+    RELEVANCE_RULES = (
+        "RELEVANCE RULES (for relevant and answers_question):\n"
+        "- First identify the requested answer type: count, name, "
+        "definition, ruling, list, explanation, or other.\n"
+        "- For a how-many question, the claims must explicitly give the "
+        "requested count for the requested subject. Numbers about a related "
+        "activity or its subparts do not count.\n"
+        "- For a who/which/when question, the claims must supply the "
+        "requested identity or time.\n"
+        "- For WHY/importance questions, a claim that merely tells someone "
+        "to do the deed is NOT a reason. Require a stated reason, benefit, "
+        "consequence or purpose.\n"
+        "- For HOW questions, a story about someone is NOT a technique "
+        "unless it gives usable advice.\n"
+        "- A question asking for tafsir or explanation of a text is not "
+        "answered by its virtues or rewards.\n"
+        "- A broad category is NOT the same as one particular subtype.\n"
+        "- For multi-part questions, each requested part must be addressed.\n"
+        "- For a narrow factual question, one directly answering claim is "
+        "enough. Do not require the whole source to be summarized.\n"
+        "- For each claim ask: would removing it make the answer less "
+        "useful? If no, set relevant to false.\n\n"
+    )
+
     async def _verify_claims(
         self,
         question,
@@ -486,6 +512,12 @@ class ValidationMixin:
             )
             print(passages_text, flush=True)
             print(claims_text, flush=True)
+        # Two or more different fatwa records cited: also ask whether they
+        # give conflicting rulings (this used to be the audit's job).
+        multi_record = context_passages is not None and len({
+            str((claim.get("document") or {}).get("id") or "")
+            for claim in claims
+        }) > 1
         verifier_system = (
             "You are a strict evidence verification assistant.\n"
             "You are NOT answering the Islamic question.\n"
@@ -559,11 +591,25 @@ class ValidationMixin:
             "Do not count unrelated prayer, travel, or other "
             "subject matter merely because a shared word appears. "
             "When unsure, set relevant to false.\n\n"
-            "Keep each reason under 15 words.\n"
+            + self.RELEVANCE_RULES
+            + (
+                "Also set sources_disagree=true only when two different "
+                "passages give opposite or conflicting rulings on the exact "
+                "question (e.g. one says improper, the other permitted); "
+                "otherwise false.\n\n"
+                if multi_record else ""
+            )
+            + "Keep each reason under 15 words.\n"
             "Return JSON only, in this exact shape:\n"
-            '{"claims":[{"id":1,"verdict":"supported",'
-            '"reason":"...","relevant":true}],"answers_question":true}\n'
-            "Valid verdicts: supported, unsupported, contradicted."
+            + (
+                '{"claims":[{"id":1,"verdict":"supported",'
+                '"reason":"...","relevant":true}],"answers_question":true,'
+                '"sources_disagree":false}\n'
+                if multi_record else
+                '{"claims":[{"id":1,"verdict":"supported",'
+                '"reason":"...","relevant":true}],"answers_question":true}\n'
+            )
+            + "Valid verdicts: supported, unsupported, contradicted."
         )
         question_line = question
         if (
@@ -711,12 +757,16 @@ class ValidationMixin:
             for number, claim in enumerate(claims, start=1)
             if verdicts.get(number, ("", True))[1] is False
         ]
+        sources_disagree = multi_record and result.get("sources_disagree") is True
+        if sources_disagree:
+            print("[RAG VERIFY] Sources give different rulings", flush=True)
         return {
             "kept": kept,
             "contradicted": contradicted,
             "contradicted_claims": contradicted_claims,
             "answers_question": answers_question,
             "irrelevant": irrelevant,
+            "sources_disagree": sources_disagree,
         }
     async def _audit_answer_relevance(
         self, question, claims, passages, record_mode=False,

@@ -1,3 +1,4 @@
+import os
 import re
 import time
 from app.rag.retriever import rag_retriever
@@ -68,6 +69,10 @@ class RAGPipeline(
     # quote validation and verification, the whole answer is
     # rejected instead of returning a thin partial answer.
     MIN_KEPT_RATIO = 0.5
+    # The verifier now also judges relevance with the audit's rules, so the
+    # separate audit LLM call is skipped. RAG_SEPARATE_AUDIT=1 brings it
+    # back (one more LLM call per answer) for comparison.
+    SEPARATE_AUDIT = os.getenv("RAG_SEPARATE_AUDIT", "").strip() in {"1", "true", "yes"}
     # Detailed debugging for development only
     DEBUG_LOGGING = True
     ALLOWED_MADHHABS = {
@@ -747,6 +752,7 @@ class RAGPipeline(
                 check.get("irrelevant", []),
             )
         kept_claims = check["kept"]
+        attempt.sources_disagree = check.get("sources_disagree") is True
         if not kept_claims:
             raise Finished(self._refuse(
                 "no claim supported by its source",
@@ -805,13 +811,22 @@ class RAGPipeline(
         # Fatwa Q&A: audit against the passages the answer was built from.
         # With every candidate shown, the auditor confused the record that
         # answers the question with a record about a different relative.
-        audit_result = await self._audit_answer_relevance(
-            question=retrieval_query,
-            claims=kept_claims,
-            passages=passages if record_mode else attempt.all_passages_for_audit,
-            record_mode=record_mode,
-            original_question=attempt.question,
-        )
+        if self.SEPARATE_AUDIT:
+            audit_result = await self._audit_answer_relevance(
+                question=retrieval_query,
+                claims=kept_claims,
+                passages=passages if record_mode else attempt.all_passages_for_audit,
+                record_mode=record_mode,
+                original_question=attempt.question,
+            )
+        else:
+            # The verifier already kept only supported, relevant claims and
+            # confirmed they answer the question.
+            audit_result = {
+                "claims": list(kept_claims),
+                "answers_question": True,
+                "sources_disagree": attempt.sources_disagree,
+            }
         asked_relations = (
             self._asked_relationship_groups(retrieval_query) if record_mode else set()
         )
