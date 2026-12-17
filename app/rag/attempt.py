@@ -31,6 +31,7 @@ class Attempt:
     passages: list | None = None
     all_passages_for_audit: list | None = None
     primary_record_id: str | None = None
+    exact_record_ids: list = field(default_factory=list)
 
     # Generation
     evidence_catalog: dict | None = None
