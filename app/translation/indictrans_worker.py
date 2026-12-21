@@ -262,6 +262,9 @@ TERMS = [
     (r"pre\s?-?\s?(?:seminal|sexual|ejaculatory) fluid", "مذی"),
     (r"(?:valid )?footgear|leather socks|khuffs?", "موزے"),
     (r"nakedness", "ستر"),
+    # Seen: "grow her nails" -> "کیل اگانا" (metal nails, growing crops).
+    (r"grow(?:s|ing)? (?:(?:her|his|their|one" + Q + r"s|the) )?(?:own )?(?:finger|toe)?nails(?: out| long)?", "ناخن بڑھانا"),
+    (r"(?:finger|toe)?nails", "ناخن"),
     (r"cycles? of prayer", "رکعت"),
     (r"call to prayer", "اذان"),
     (r"communal obligation", "فرضِ کفایہ"),

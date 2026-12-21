@@ -481,7 +481,37 @@ class TranslationMixin:
         ("مکروہ", "makrooh"), ("باطل", "baatil"), ("دھیانی", "dhiyani"), ("قدم", "qadam"),
         ("ہتھیلی", "hatheli"), ("ہتھیلیوں", "hatheliyon"), ("انگلیوں", "ungliyon"), ("انگلیاں", "ungliyan"), ("اندرونی", "androoni"), ("سطح", "satah"), ("انسان", "insaan"), ("نجی", "niji"), ("چھونا", "chhoona"), ("چھونے", "chhoone"), ("چھوا", "chhua"), ("باہر", "bahar"), ("چاہے", "chahe"), ("مادہ", "madda"), ("سوائے", "siwaye"), ("محرم", "mehram"), ("درمیان", "darmiyan"), ("جلد", "jild"), ("رابطہ", "raabta"), ("بوڑھے", "boorhe"), ("بوڑھی", "boorhi"), ("مخالف", "mukhalif"), ("جنس", "jins"), ("لاش", "laash"), ("برقرار", "barqarar"), ("رہتا", "rehta"), ("رہتی", "rehti"), ("عوامل", "awamil"), ("ملے", "mile"), ("جانتا", "janta"), ("شرمگاہ", "sharmgah"), ("براہِ راست", "barah-e-raast"), ("براہ راست", "barah-e-raast"), ("عورتوں", "auraton"), ("بچے", "bachche"), ("بچی", "bachchi"), ("بے ہوشی", "be-hoshi"), ("پاخانہ", "pakhana"), ("خارج", "kharij"), ("نکلے", "nikle"), ("پیٹھ", "peeth"), ("ٹیک", "teek"), ("لگا", "laga"), ("سونا", "sona"), ("اونگھ", "oongh"), ("ہوش", "hosh"), ("عقل", "aql"), ("زائل", "zail"), ("مالکی", "Maliki"), ("حنبلی", "Hanbali"), ("اجنبی", "ajnabi"),
         ("جب", "jab"), ("تک", "tak"), ("تب", "tab"), ("پہ", "pe"), ("جن", "jin"), ("مگر", "magar"), ("بلکہ", "balke"), ("چونکہ", "chunke"), ("لہٰذا", "lihaza"), ("لہذا", "lihaza"), ("اسی", "isi"), ("انہی", "unhi"), ("یہی", "yahi"), ("وہی", "wahi"), ("ویسے", "waise"), ("ایسا", "aisa"), ("کون", "kaun"), ("کتنا", "kitna"), ("کتنی", "kitni"), ("کتنے", "kitne"), ("دیتے", "dete"), ("دے", "de"), ("ہوتے", "hote"), ("ہونا", "hona"), ("جائیں", "jayen"), ("جانا", "jana"), ("جانے", "jane"), ("رہتے", "rehte"), ("چاہئے", "chahiye"), ("مل", "mil"), ("ملتا", "milta"), ("ملنا", "milna"), ("لئے", "liye"), ("علاوہ", "alawa"), ("طرف", "taraf"), ("صورت", "soorat"), ("حال", "haal"), ("سال", "saal"), ("چیزوں", "chizon"), ("آدمی", "aadmi"), ("بچہ", "bachcha"), ("تھوڑا", "thora"), ("بس", "bas"), ("پھر", "phir"), ("اب", "ab"), ("ابھی", "abhi"), ("یہاں", "yahan"), ("وہاں", "wahan"), ("تم", "tum"), ("انہوں نے", "unhon ne"), ("انہوں", "unhon"), ("نے", "ne"), ("خواہ", "khwah"), ("نکلتا", "nikalta"), ("آتا", "aata"), ("آتی", "aati"), ("آنا", "aana"), ("لینا", "lena"), ("لیتا", "leta"), ("پڑھے", "parhe"), ("پڑھنی", "parhni"), ("مستحب", "mustahab"), ("ٹوٹنا", "tootna"), ("احکام", "ahkam"), ("دلیل", "daleel"), ("صلی اللہ علیہ وسلم", "sallallahu alaihi wasallam"), ("علیہ", "alaih"), ("جانتی", "janti"), ("خیال", "khayal"), ("رائے", "raaye"), ("قول", "qaul"), ("اختلاف", "ikhtilaf"), ("اتفاق", "ittifaq"), ("اہم", "aham"), ("مزید", "mazeed"), ("مثلاً", "maslan"), ("مثال", "misaal"), ("خاص", "khaas"), ("کیلئے", "ke liye"), ("کےلیے", "ke liye"), ("پوری", "poori"), ("پورے", "poore"), ("آدھا", "aadha"), ("ویسی", "waisi"), ("دوسرا", "doosra"), ("پہلا", "pehla"), ("آخری", "aakhri"), ("آخر", "aakhir"), ("منہ", "munh"), ("ناک", "naak"), ("کان", "kaan"), ("جماع", "jima"), ("پاک", "paak"), ("ناپاک", "napaak"), ("طہارت", "taharat"),
+        # Seen wrong in the Roman Urdu evals: سلوک -> "slok", حقدار -> "hikdar",
+        # ماں -> "maan", بیان -> "biaan", ظاہر -> "zahar", متعلق -> "muataal",
+        # برعکس -> "berakos", محض -> "maaj", اقتباس -> "iqtaab".
+        ("سلوک", "sulook"), ("اچھا", "achha"), ("اچھے", "achhe"), ("اچھی", "achhi"),
+        ("حقدار", "haqdar"), ("ماں", "maa"), ("باپ", "baap"), ("والدین", "walidain"),
+        ("بیان", "bayan"), ("ظاہر", "zahir"), ("زور", "zor"), ("کریم", "Kareem"),
+        ("غصہ", "ghussa"), ("غصے", "ghusse"), ("آنے", "aane"), ("اقتباس", "iqtibas"),
+        ("ہدایت", "hidayat"), ("اعادہ", "iaada"), ("مانگا", "manga"), ("متعلق", "mutalliq"),
+        ("حکم", "hukm"), ("انعام", "inaam"), ("انعامات", "inamaat"), ("سچ", "sach"),
+        ("بولنا", "bolna"), ("راستی", "rasti"), ("لے", "le"), ("جنت", "jannat"),
+        ("برعکس", "bar-aks"), ("توڑتا", "torta"), ("توڑتی", "torti"), ("ٹیسٹ", "test"),
+        ("مانتا", "manta"), ("محض", "mehz"), ("نکالنا", "nikalna"), ("قابل", "qabil"),
+        ("کمزور", "kamzor"), ("داخل", "dakhil"), ("عملی", "amali"), ("ناخن", "nakhun"),
+        ("بڑھانا", "barhana"), ("بڑھانے", "barhane"), ("شریک", "shareek"), ("حیات", "hayat"),
+        ("خوبصورتی", "khubsoorati"), ("قبول", "qubool"), ("شکل", "shakal"), ("صفائی", "safai"),
+        ("محتاط", "mohtat"), ("رہنا", "rehna"), ("باقاعدگی", "baqaidagi"), ("کاٹنا", "kaatna"),
+        ("کاٹنے", "kaatne"), ("چاہیے", "chahiye"), ("ایک", "ek"),
     )
+
+    URDU_WORD = re.compile(r"[\u0600-\u06FF\u0750-\u077F]+")
+
+    # Letter by letter, used only for a stray one- or two-letter piece of
+    # Urdu script the model left (seen: a lone "ز" threw away a whole answer).
+    URDU_LETTERS = {
+        "ا": "a", "آ": "aa", "ب": "b", "پ": "p", "ت": "t", "ٹ": "t", "ث": "s",
+        "ج": "j", "چ": "ch", "ح": "h", "خ": "kh", "د": "d", "ڈ": "d", "ذ": "z",
+        "ر": "r", "ڑ": "r", "ز": "z", "ژ": "zh", "س": "s", "ش": "sh", "ص": "s",
+        "ض": "z", "ط": "t", "ظ": "z", "ع": "", "غ": "gh", "ف": "f", "ق": "q",
+        "ک": "k", "گ": "g", "ل": "l", "م": "m", "ن": "n", "ں": "n", "و": "o",
+        "ہ": "h", "ھ": "h", "ء": "", "ی": "i", "ے": "e", "ئ": "", "ۃ": "t",
+    }
 
     URDU_PUNCTUATION = {"،": ",", "۔": ".", "؟": "?", "؛": ";", "٪": "%"}
 
@@ -511,34 +541,34 @@ class TranslationMixin:
             print("[LANGUAGE] Transliteration: all words known, model skipped", flush=True)
             return self._capitalise_sentences(self._strip_accents(swapped))
         print(f"[LANGUAGE] Transliteration pre-swap: {self._preview(swapped, 300)}", flush=True)
-        urdu_text = swapped
-        # Only the words in this text, so the list can grow without making
-        # every prompt longer.
-        spellings = ", ".join(
-            f"{urdu} = {roman}"
-            for urdu, roman in self.ROMAN_SPELLINGS
-            if re.search(rf"(?<![\u0600-\u06FF]){re.escape(urdu)}(?![\u0600-\u06FF])", urdu_text)
-        ) or "none"
+        # Only the Urdu-script words left after the swap go to the model, as
+        # a word list. Seen when the whole text was sent: the model changed
+        # words already in English letters (walidain -> walidan, ghusse ->
+        # ghusle) and left one letter in Urdu script, which threw away the
+        # whole translation.
+        words = list(dict.fromkeys(self.URDU_WORD.findall(swapped)))
         system = (
-            "Write the given Urdu text in Roman Urdu: the same Urdu words in "
-            "plain English letters (a-z), as people in Pakistan type them on "
-            "WhatsApp. Never use accent marks or special letters (no a with "
-            "a line, no dots under letters): write namaz, not nam\u0101z. "
-            f"Use these spellings: {spellings}. "
-            "Do not translate into English, do not change, add or drop any "
-            "word, and do not copy this spelling list. Keep \ufdfa as it "
-            "is. Some words are already written in English letters: keep "
-            "them exactly as they are. Return only the Roman Urdu text."
+            "You write Urdu words in Roman Urdu: plain English letters (a-z), "
+            "as people in Pakistan type them on WhatsApp, with no accent marks "
+            "(write namaz, not nam\u0101z). Do not translate a word into English. "
+            "Use the sentence only to tell which word is meant. Return JSON "
+            "only: an object whose keys are the given Urdu words, exactly as "
+            "given, and whose values are their Roman Urdu spellings."
         )
         if problem:
-            system += f" Your previous attempt was rejected: {problem}. Fix that."
+            system += f" Your previous answer was rejected: {problem}. Fix that."
+        user = (
+            f"Sentence: {swapped}\n\n"
+            "Words:\n" + "\n".join(words)
+        )
         messages = [
             {"role": "system", "content": system},
-            {"role": "user", "content": urdu_text},
+            {"role": "user", "content": user},
         ]
         try:
-            roman = await ollama_client.generate(
-                messages, task="answer", model=settings.TRANSLATION_MODEL or None
+            raw = await ollama_client.generate(
+                messages, json_mode=True, task="answer",
+                model=settings.TRANSLATION_MODEL or None,
             )
         except Exception as error:
             print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
@@ -546,11 +576,23 @@ class TranslationMixin:
                 return None
             # e.g. TRANSLATION_MODEL is not installed: use the main model.
             try:
-                roman = await ollama_client.generate(messages, task="answer")
+                raw = await ollama_client.generate(messages, json_mode=True, task="answer")
             except Exception as error:
                 print(f"[LANGUAGE] Transliteration failed: {error}", flush=True)
                 return None
-        roman = re.sub(r"<think>.*?</think>", "", str(roman), flags=re.S | re.I).strip()
+        try:
+            spelled = self._parse_json(raw)
+        except Exception:
+            spelled = {}
+        spellings = {}
+        if isinstance(spelled, dict):
+            for urdu, roman in spelled.items():
+                roman = self._strip_accents(str(roman or "")).strip()
+                # One or two Latin words; anything else is not a spelling.
+                if urdu in words and re.fullmatch(r"[A-Za-z'\-]+(?: [A-Za-z'\-]+)?", roman):
+                    spellings[urdu] = roman.lower()
+        print(f"[LANGUAGE] Model spellings: {spellings}", flush=True)
+        roman = self.URDU_WORD.sub(lambda m: spellings.get(m.group(0), m.group(0)), swapped)
         return self._capitalise_sentences(self._strip_accents(roman))
 
     @staticmethod
@@ -574,6 +616,8 @@ class TranslationMixin:
             word = match.group(0)
             if word in known:
                 return known[word]
+            if len(word) <= 2 and all(ch in cls.URDU_LETTERS for ch in word):
+                return "".join(cls.URDU_LETTERS[ch] for ch in word)
             unknown.append(word)
             return word
         text = re.sub(r"[\u0600-\u06FF\u0750-\u077F]+", swap, roman)
