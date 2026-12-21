@@ -80,14 +80,14 @@ LANGUAGES = {"english", "roman_urdu", "urdu"}
 REFUSAL_LINE = re.compile(r"\[RAG\] Refusal stage: (.+)")
 CITED_DOCS_LINE = re.compile(r"\[RAG\] Cited documents: (.*)")
 # Pipeline log lines shown by --trace: what was selected, which claims
-# were kept or dropped and why, and the final answer.
+# were kept or dropped and why, the translation steps, and the final answer.
 TRACE_LINE = re.compile(
-    r"\[(?:RAG (?:SELECT|EVIDENCE|VERIFY|AUDIT|SCOPE|INTENT|RETRY|MADHHAB|CONDITION|EXACT|PRIORITY)"
+    r"\[(?:LANGUAGE|INDICTRANS|RAG (?:SELECT|EVIDENCE|VERIFY|AUDIT|SCOPE|INTENT|RETRY|MADHHAB|CONDITION|EXACT|PRIORITY)"
     r"|RAG\] (?:Claims with valid|Final answer|Cited documents|Refusal stage|Validation summary))"
 )
 # --trace-full: every pipeline line, including the candidate lists and
 # their question/answer previews.
-FULL_TRACE_LINE = re.compile(r"^\[(?:RAG|RERANK|BM25)")
+FULL_TRACE_LINE = re.compile(r"^\[(?:RAG|RERANK|BM25|LANGUAGE|INDICTRANS)")
 RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
