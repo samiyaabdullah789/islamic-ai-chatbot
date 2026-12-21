@@ -1027,7 +1027,19 @@ class ValidationMixin:
         text = re.sub(r"\b(\w{2,})our(s|ed|ing)?\b", r"\1or\2", text)
         text = re.sub(r"\b(?:allah.s apostle|the prophet|prophet muhammad)\s+(?:said|taught|instructed)\s*(?:that|:)?\s*", "", text)
         text = re.sub(r"\b(?:according to the prophet|as stated by the prophet)\b", "", text)
-        return cls._normalize_text(text)
+        text = cls._normalize_text(text)
+        return " ".join(cls.DUPLICATE_SYNONYMS.get(w, w) for w in text.split())
+
+    # Words that say the same thing, so two claims differing only in them
+    # are one claim. Seen (mx-brother): "should wish for his brother what
+    # he wishes for himself" and "should love for his brother what he
+    # loves for himself" both shown. Only true synonyms: not the scope
+    # check's wider groups (husband/wife -> woman).
+    DUPLICATE_SYNONYMS = {
+        "wish": "love", "wishes": "love", "wished": "love", "wishing": "love",
+        "loves": "love", "loved": "love",
+        "bath": "ghusl", "ablution": "wudu",
+    }
 
     @classmethod
     def _semantic_duplicate(cls, left, right):
