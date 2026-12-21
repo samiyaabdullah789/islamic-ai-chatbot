@@ -5,6 +5,7 @@ from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
 from app.llm.client import ollama_client
 from app.rag.attempt import Attempt, Finished
+from app.rag.progress import report
 from app.rag.steps.text_utils import TextUtilsMixin
 from app.rag.steps.query import QueryMixin
 from app.rag.steps.records import RecordsMixin
@@ -152,6 +153,8 @@ class RAGPipeline(
             f"{madhhab or 'General'}",
             flush=True,
         )
+        if not _retry_mode:
+            report("Understanding your question...")
         retrieval_query = (
             await self._build_retrieval_query(
                 question,
@@ -188,11 +191,15 @@ class RAGPipeline(
             pipeline_start=pipeline_start,
         )
         try:
+            report("Searching the sources...")
             await self._find_candidates(attempt)
+            report("Selecting the most relevant passages...")
             await self._choose_passages(attempt)
             messages = self._generation_messages(attempt)
+            report("Writing the answer...")
             await self._generate_claims(attempt, messages)
             await self._check_claims(attempt)
+            report("Checking the answer against the sources...")
             await self._verify_answer(attempt)
             await self._audit_answer(attempt)
             self._compose_answer(attempt)
@@ -201,6 +208,7 @@ class RAGPipeline(
             return finished.reply
 
     async def _retry(self, attempt, previous_attempt):
+        report("Looking again with more sources...")
         return await self.generate(
             attempt.question,
             attempt.conversation_history,
@@ -1047,6 +1055,8 @@ class RAGPipeline(
         # Translate only the verified answer, never the evidence or citations.
         # Translation is an LLM step, so multilingual wording still needs testing.
         if not attempt.hadith_request:
+            if response_language in ("urdu", "roman_urdu"):
+                report("Translating the answer...")
             views = None
             if (
                 attempt.differing_parts

@@ -672,31 +672,34 @@ async function sendMessage() {
   const thinking = addMessage("assistant", "Thinking... 0s");
   thinking.classList.add("thinking");
   const started = performance.now();
-  const timer = setInterval(() => {
+  let statusText = "Thinking...";
+  const showStatus = () => {
     const s = Math.round((performance.now() - started) / 1000);
-    thinking.querySelector(".bubble").textContent = `Thinking... ${s}s`;
-  }, 1000);
+    thinking.querySelector(".bubble").textContent = `${statusText} ${s}s`;
+  };
+  const timer = setInterval(showStatus, 1000);
 
   try {
-    const result = await api("/chat", {
-      method: "POST",
-      body: JSON.stringify({
+    const result = await streamChat(
+      {
         conversation_id: conversationId,
         message: text,
         madhhab: $("madhhab").value || null,
-      }),
-    });
+      },
+      (status) => { statusText = status; showStatus(); },
+    );
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     thinking.remove();
 
     if (state.currentId === conversationId) {
-      addMessage(
+      const msg = addMessage(
         "assistant",
         result.response,
         result.message_id,
         new Date().toISOString(),
         `${seconds}s`,
       );
+      typeOut(msg.querySelector(".bubble"));
     }
   } catch (err) {
     thinking.remove();
@@ -708,6 +711,64 @@ async function sendMessage() {
     setInputEnabled(state.currentId !== null);
     input.focus();
   }
+}
+
+// Sends the question to /chat/stream. Each line of the reply is one JSON
+// event: "status" while the answer is prepared, then "answer" or "error".
+async function streamChat(body, onStatus) {
+  const res = await fetch(API + "/chat/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail ?? data);
+    } catch {}
+    throw new Error(`${res.status}: ${detail}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buffer += decoder.decode(value, { stream: true });
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+      const event = JSON.parse(line);
+      if (event.type === "status") onStatus(event.text);
+      else if (event.type === "answer") return event;
+      else if (event.type === "error") throw new Error(event.detail);
+    }
+    if (done) break;
+  }
+  throw new Error("The connection closed before the answer arrived.");
+}
+
+// Shows the answer text appearing word by word (about 1.5 seconds at most).
+function typeOut(bubble) {
+  const node = bubble?.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return;
+  const full = node.data;
+  const words = full.split(/(\s+)/);
+  const box = $("messages");
+  const total = words.length;
+  const duration = Math.min(1500, total * 15);
+  const start = performance.now();
+  node.data = "";
+  const step = (now) => {
+    const shown = Math.min(total, Math.ceil(((now - start) / duration) * total));
+    node.data = words.slice(0, shown).join("");
+    box.scrollTop = box.scrollHeight;
+    if (shown < total) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 function setInputEnabled(enabled) {
