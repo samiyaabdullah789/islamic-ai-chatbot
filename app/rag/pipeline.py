@@ -940,10 +940,14 @@ class RAGPipeline(
                 self.INVALID_MESSAGE,
                 passages,
             )
-        if primary_record_id and not any(
+        if primary_record_id and self._is_fiqh_question(retrieval_query) and not any(
             str(claim["document"].get("id") or "") == primary_record_id
             for claim in kept_claims
         ):
+            # Only for rulings. Seen (mx-brother, "What should a Muslim wish
+            # for his brother?"): the selector's record was about a new
+            # Muslim's prayer, the verified answer came from another record,
+            # and the retry (about 35s) gave the same answer.
             # "Is Witr wajib or sunnah?" answered only with a minority view
             # while the main ruling record was supplied. Retry once with
             # the wider candidate set.
