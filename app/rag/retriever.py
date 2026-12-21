@@ -53,6 +53,13 @@ class RAGRetriever:
     # Prevent too many embedding and Chroma calls.
     MAX_SEARCH_QUERIES = 3
 
+    # "All sources": an extra search over the hadith collection only, for
+    # the original question. Seen (mx-brother, mx-imam-short): among
+    # 58,000 fatwa records the matching Bukhari hadith was not in the
+    # top 80 candidates, so the answer could only cite a fatwa quoting it.
+    HADITH_SOURCE_ID = 1
+    HADITH_POOL = 10
+
     # With a madhhab selected, other schools' records are removed
     # after the Chroma search, so fetch more to keep the pool full.
     MADHHAB_OVERFETCH = 4
@@ -368,6 +375,40 @@ class RAGRetriever:
             ]
         }
 
+    async def _add_hadith_rankings(
+        self, search_query, vector, rankings, weights,
+        query_weight, madhhab, general_question,
+    ):
+        """Semantic and BM25 search over the hadith source only."""
+        try:
+            results = chroma_store.search(
+                query_embedding=vector,
+                limit=self.HADITH_POOL,
+                where={"source_id": self.HADITH_SOURCE_ID},
+            )
+            semantic = sorted(
+                self._extract_results(results, 0),
+                key=lambda d: (d["distance"], d["id"]),
+            )
+            rankings.append(semantic)
+            weights.append(query_weight)
+            lexical = bm25_index.search(
+                search_query,
+                limit=self.HADITH_POOL,
+                source_id=self.HADITH_SOURCE_ID,
+                madhhab=madhhab,
+                general_question=general_question,
+            )
+            rankings.append(lexical)
+            weights.append(query_weight)
+            print(
+                f"[RAG] Hadith-only candidates: semantic {len(semantic)}, "
+                f"BM25 {len(lexical)}",
+                flush=True,
+            )
+        except Exception as error:
+            print(f"[RAG WARNING] Hadith search failed: {error}", flush=True)
+
     @staticmethod
     def _fuse(
         rankings: list[list[dict]],
@@ -641,6 +682,12 @@ class RAGRetriever:
                         f"failed: {error}",
                         flush=True,
                     )
+
+            if source_id is None and query_index == 0:
+                await self._add_hadith_rankings(
+                    search_query, vectors[0], rankings, weights,
+                    query_weight, madhhab, general_question,
+                )
 
             print(
                 f"[TIMING] Query {query_index + 1} "
