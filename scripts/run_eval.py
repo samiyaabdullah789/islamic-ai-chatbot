@@ -662,6 +662,11 @@ def print_quality_summary(results: list[dict]) -> None:
 
 
 async def main() -> None:
+    # Output redirected to a file on Windows uses cp1252, which cannot
+    # write Arabic or Urdu text from the passages; write UTF-8 instead.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--eval-file",
