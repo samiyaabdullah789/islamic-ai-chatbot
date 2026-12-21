@@ -158,6 +158,10 @@ class QueryMixin:
         "khoon": "blood", "peshab": "urine", "qay": "vomit", "ulti": "vomit",
         "balgham": "phlegm", "nakhun": "nails", "nakhoon": "nails",
         "baal": "hair", "chotiyan": "braids", "bhool": "forget",
+        # Seen: "nakhun barhana" (to grow the nails) rewritten as "paint her nails".
+        "barhana": "to grow / let grow longer", "barhane": "growing / letting grow longer",
+        "barhaye": "grow / let grow longer", "barhaana": "to grow / let grow longer",
+        "lagana": "to apply / put on", "rangna": "to dye / colour",
         "bhool kar": "forgetfully", "jaan bujh kar": "intentionally",
         # Seen: "jaan boojh kar roza torne" rewritten as "fasting without understanding".
         "jaan boojh kar": "intentionally", "jan boojh kar": "intentionally",

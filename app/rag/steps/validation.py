@@ -1196,6 +1196,14 @@ class ValidationMixin:
         "gold": "jewel",
         "savings": "money", "saving": "money", "money": "money",
         "cash": "money", "wealth": "money", "funds": "money",
+        # Records write "the obligatory bath" or "ablution" where the claim
+        # says "ghusl" or "wudu" (braids record: "obligatory bath").
+        "bath": "ghusl", "baths": "ghusl", "bathing": "ghusl",
+        "ablution": "wudu", "ablutions": "wudu",
+        # "wish for his brother what he wishes for himself" and "love for
+        # his brother what he loves for himself" are the same teaching.
+        "wish": "love", "wishes": "love", "wished": "love", "wishing": "love",
+        "love": "love", "loves": "love", "loved": "love",
     }
 
     @classmethod

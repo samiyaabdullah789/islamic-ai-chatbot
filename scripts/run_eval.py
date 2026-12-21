@@ -49,6 +49,7 @@ import io
 import json
 import os
 import re
+import sys
 import time
 from collections import Counter
 from datetime import datetime
@@ -84,6 +85,9 @@ TRACE_LINE = re.compile(
     r"\[(?:RAG (?:SELECT|EVIDENCE|VERIFY|AUDIT|SCOPE|INTENT|RETRY|MADHHAB|CONDITION|EXACT|PRIORITY)"
     r"|RAG\] (?:Claims with valid|Final answer|Cited documents|Refusal stage|Validation summary))"
 )
+# --trace-full: every pipeline line, including the candidate lists and
+# their question/answer previews.
+FULL_TRACE_LINE = re.compile(r"^\[(?:RAG|RERANK|BM25)")
 RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
@@ -392,7 +396,7 @@ def score_case(
     return status, cited_refs, refused
 
 
-async def run_case(case: dict, verbose: bool, ref_type: str) -> dict:
+async def run_case(case: dict, verbose: bool, ref_type: str, full_trace: bool = False) -> dict:
     answer_log = Tee(echo=verbose)
     retrieval_log = Tee(echo=verbose)
 
@@ -427,9 +431,10 @@ async def run_case(case: dict, verbose: bool, ref_type: str) -> dict:
         }
 
     seconds = round(time.perf_counter() - start, 2)
+    trace_pattern = FULL_TRACE_LINE if full_trace else TRACE_LINE
     trace = [
         line for line in answer_log.getvalue().splitlines()
-        if TRACE_LINE.search(line)
+        if trace_pattern.search(line)
     ]
 
     status, cited_refs, refused = score_case(
@@ -658,6 +663,11 @@ def print_quality_summary(results: list[dict]) -> None:
 
 
 async def main() -> None:
+    # Output redirected to a file on Windows uses cp1252, which cannot
+    # write Arabic or Urdu text from the passages; write UTF-8 instead.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--eval-file",
@@ -674,6 +684,10 @@ async def main() -> None:
     parser.add_argument(
         "--trace", action="store_true",
         help="After each case, show its key pipeline lines (selection, dropped claims, final answer)",
+    )
+    parser.add_argument(
+        "--trace-full", action="store_true",
+        help="Like --trace, but every pipeline line, including the candidate passages",
     )
     args = parser.parse_args()
 
@@ -718,9 +732,9 @@ async def main() -> None:
     results = []
 
     for case in cases:
-        result = await run_case(case, args.verbose, ref_type)
+        result = await run_case(case, args.verbose, ref_type, full_trace=args.trace_full)
         print_result(result)
-        if args.trace:
+        if args.trace or args.trace_full:
             for line in result.get("trace", []):
                 print(f"    | {line[:300]}")
             print()
