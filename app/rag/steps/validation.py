@@ -1196,6 +1196,10 @@ class ValidationMixin:
         "gold": "jewel",
         "savings": "money", "saving": "money", "money": "money",
         "cash": "money", "wealth": "money", "funds": "money",
+        # Records write "the obligatory bath" or "ablution" where the claim
+        # says "ghusl" or "wudu" (braids record: "obligatory bath").
+        "bath": "ghusl", "baths": "ghusl", "bathing": "ghusl",
+        "ablution": "wudu", "ablutions": "wudu",
     }
 
     @classmethod
