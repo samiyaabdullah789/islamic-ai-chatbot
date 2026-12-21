@@ -498,6 +498,12 @@ class TranslationMixin:
         ("خوبصورتی", "khubsoorati"), ("قبول", "qubool"), ("شکل", "shakal"), ("صفائی", "safai"),
         ("محتاط", "mohtat"), ("رہنا", "rehna"), ("باقاعدگی", "baqaidagi"), ("کاٹنا", "kaatna"),
         ("کاٹنے", "kaatne"), ("چاہیے", "chahiye"), ("ایک", "ek"),
+        # Model spellings seen in the second run: سمجھتا -> "smjhata",
+        # انجکشن -> "anjikshun", گریز -> "giriz", غذائیت -> "ghazaiyat".
+        ("سمجھتا", "samajhta"), ("سمجھتی", "samajhti"), ("سمجھتے", "samajhte"),
+        ("انجکشن", "injection"), ("ٹپکیاں", "tapkiyan"), ("غذائیت", "ghizaiyat"),
+        ("گریز", "gurez"), ("معقول", "maqool"), ("لمبا", "lamba"), ("لمبے", "lambe"),
+        ("تراشنے", "tarashne"), ("جہاں", "jahan"), ("قدر", "qadr"),
     )
 
     URDU_WORD = re.compile(r"[\u0600-\u06FF\u0750-\u077F]+")
