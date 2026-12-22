@@ -60,6 +60,51 @@ class SelectionMixin:
         print("[RAG PRIORITY] Promoted direct count/frequency evidence", flush=True)
         return ordered
 
+    # Acts a question can name, with the words a passage about that act
+    # uses. Seen (speech-en, "What should a believer do if he cannot say
+    # something good?"): the selector chose a hadith with the same "if I
+    # cannot do that?" pattern about a different deed (refrain from
+    # harming others) over "should talk what is good or keep quiet". A
+    # prompt rule did not change its choice. Passage words leave out "say"
+    # and "said": every narration has "the Prophet said".
+    ASKED_ACTS = {
+        "speech": (
+            # Only speech as a moral act ("say something good", "keep
+            # silent", "the tongue"), not "what should one say when
+            # sneezing?", whose answer is a phrase to say.
+            re.compile(
+                r"\b(?:say|saying|speak|speaking|talk|talking)\s+"
+                r"(?:something\s+|anything\s+|what\s+is\s+)?(?:good|evil|ill|bad|well|nothing)\b"
+                r"|\b(?:keep|keeping|remain|remaining|stay|staying)\s+(?:silent|quiet)\b"
+                r"|\bsilence\b|\btongue\b",
+                re.I,
+            ),
+            re.compile(r"\b(?:talk|talks|talking|speak|speaks|speaking|tongue|silent|silence|quiet)\b", re.I),
+        ),
+    }
+
+    def _match_asked_act(self, question, passages, primary):
+        """Replace a primary passage that never mentions the act the
+        question names with the best-ranked passage that does."""
+        by_index = {p["source_index"]: p for p in passages}
+        for act, (in_question, in_passage) in self.ASKED_ACTS.items():
+            if not in_question.search(str(question or "")):
+                continue
+            def mentions(passage):
+                return bool(in_passage.search(str(passage.get("source_answer") or "")))
+            if mentions(by_index[primary]):
+                return primary
+            other = next((p["source_index"] for p in passages if mentions(p)), None)
+            if other is None:
+                return primary
+            print(
+                f"[RAG SELECT] Primary {primary} does not mention the {act} asked "
+                f"about; using passage {other}",
+                flush=True,
+            )
+            return other
+        return primary
+
     async def _select_relevant_passages(self, question, passages):
         """Compare evidence in different orders, adjudicating disagreements.
         This is a conservative experiment, not a guarantee of relevance.
@@ -170,6 +215,7 @@ class SelectionMixin:
         if primary is None:
             print("[RAG SELECT] No direct primary; retaining candidates for verification", flush=True)
             return passages[:self.MAX_PASSAGES]
+        primary = self._match_asked_act(question, passages, primary)
         # Preserve the selector's direct evidence instead of silently filling
         # every empty slot with merely top-ranked (and possibly off-topic)
         # material.  One reranked alternative is retained as a safety net:
