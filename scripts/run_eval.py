@@ -92,6 +92,17 @@ RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
 TRUNCATION_LINE = re.compile(r"\[WARNING\] Prompt token count reached")
+# Timing breakdown: pipeline stages, and each Ollama call by its task name.
+STAGE_TIMING_LINE = re.compile(
+    r"\[TIMING\] (ChromaDB retrieval|Reranking|Answer translation): ([\d.]+)s"
+)
+LLM_TIMING_LINE = re.compile(r"\[TIMING\] Ollama HTTP request: ([\d.]+)s")
+GENERATED_TOKENS_LINE = re.compile(r"\[TIMING\] Generated tokens: (\d+)")
+STAGE_NAMES = {
+    "ChromaDB retrieval": "retrieval",
+    "Reranking": "rerank",
+    "Answer translation": "translation",
+}
 
 # Common Roman Urdu function words. Deliberately independent of the
 # pipeline's own language detector, so the eval does not grade the
@@ -256,7 +267,68 @@ def parse_pipeline_log(log: str) -> dict:
         "llm_tasks": dict(Counter(LLM_CALL_LINE.findall(log))),
         "max_prompt_tokens": max(prompt_tokens) if prompt_tokens else None,
         "truncation_warnings": len(TRUNCATION_LINE.findall(log)),
+        "timing": timing_breakdown(log),
     }
+
+
+def timing_breakdown(log: str) -> dict:
+    """Seconds per stage. LLM calls are keyed llm:<task>; time inside
+    'translation' also includes its own LLM calls (llm:translate...)."""
+    timing: Counter = Counter()
+    tokens: Counter = Counter()
+    task = None
+    for line in log.splitlines():
+        match = LLM_CALL_LINE.search(line)
+        if match:
+            task = match.group(1)
+            continue
+        match = LLM_TIMING_LINE.search(line)
+        if match and task:
+            timing[f"llm:{task}"] += float(match.group(1))
+            continue
+        match = GENERATED_TOKENS_LINE.search(line)
+        if match and task:
+            tokens[f"llm:{task}"] += int(match.group(1))
+            task = None
+            continue
+        match = STAGE_TIMING_LINE.search(line)
+        if match:
+            timing[STAGE_NAMES[match.group(1)]] += float(match.group(2))
+    return {
+        "seconds": {k: round(v, 2) for k, v in timing.items()},
+        "generated_tokens": dict(tokens),
+    }
+
+
+def print_timing(result: dict) -> None:
+    timing = result.get("metrics", {}).get("timing") or {}
+    seconds = timing.get("seconds") or {}
+    tokens = timing.get("generated_tokens") or {}
+    parts = [
+        f"{name}={value:.1f}s" + (f"/{tokens[name]}tok" if name in tokens else "")
+        for name, value in sorted(seconds.items(), key=lambda item: -item[1])
+    ]
+    print(f"    timing: {'  '.join(parts) or '-'}")
+
+
+def print_timing_summary(results: list[dict]) -> None:
+    scored = [r for r in results if r["status"] != "ERROR" and r.get("answer_seconds")]
+    if not scored:
+        return
+    totals: Counter = Counter()
+    tokens: Counter = Counter()
+    for r in scored:
+        timing = r["metrics"].get("timing") or {}
+        totals.update(timing.get("seconds") or {})
+        tokens.update(timing.get("generated_tokens") or {})
+    answer_total = sum(r["answer_seconds"] for r in scored)
+    n = len(scored)
+    print("\n" + "-" * 60)
+    print(f"TIME PER STAGE (average over {n} cases, answer {answer_total / n:.1f}s)")
+    print("-" * 60)
+    for name, value in totals.most_common():
+        token_note = f"  {tokens[name] / n:.0f} tokens" if name in tokens else ""
+        print(f"  {name:<28} {value / n:6.1f}s  {100 * value / answer_total:4.0f}%{token_note}")
 
 
 def expected_language(case: dict) -> str | None:
@@ -682,6 +754,10 @@ async def main() -> None:
     )
     parser.add_argument("--verbose", action="store_true", help="Show pipeline debug output")
     parser.add_argument(
+        "--timing", action="store_true",
+        help="Show seconds per stage and per LLM call for each case, and an average at the end",
+    )
+    parser.add_argument(
         "--trace", action="store_true",
         help="After each case, show its key pipeline lines (selection, dropped claims, final answer)",
     )
@@ -734,6 +810,8 @@ async def main() -> None:
     for case in cases:
         result = await run_case(case, args.verbose, ref_type, full_trace=args.trace_full)
         print_result(result)
+        if args.timing:
+            print_timing(result)
         if args.trace or args.trace_full:
             for line in result.get("trace", []):
                 print(f"    | {line[:300]}")
@@ -741,6 +819,8 @@ async def main() -> None:
         results.append(result)
 
     print_summary(results, ref_type)
+    if args.timing:
+        print_timing_summary(results)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     result_file = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{eval_file.stem}.json"
