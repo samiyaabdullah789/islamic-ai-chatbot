@@ -92,16 +92,28 @@ RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
 TRUNCATION_LINE = re.compile(r"\[WARNING\] Prompt token count reached")
-# Timing breakdown: pipeline stages, and each Ollama call by its task name.
-STAGE_TIMING_LINE = re.compile(
-    r"\[TIMING\] (ChromaDB retrieval|Reranking|Answer translation): ([\d.]+)s"
+# Timing breakdown. Each Ollama call is put under the pipeline step whose
+# "[TIMING] <step>: Ns" line comes next; Ollama's own load / prompt / generate
+# durations show whether a call was slow from model reloads or long prompts.
+STEP_END_LINE = re.compile(
+    r"\[TIMING\] (Follow-up rewriting|Evidence selection|English answer generation"
+    r"|Evidence verification|Independent relevance audit|Translation meaning check"
+    r"|Answer translation): ([\d.]+)s"
 )
+STAGE_TIMING_LINE = re.compile(r"\[TIMING\] (ChromaDB retrieval|Reranking): ([\d.]+)s")
+CROSS_ENCODER_LINE = re.compile(r"\[TIMING\] CrossEncoder inference: ([\d.]+)s")
 LLM_TIMING_LINE = re.compile(r"\[TIMING\] Ollama HTTP request: ([\d.]+)s")
-GENERATED_TOKENS_LINE = re.compile(r"\[TIMING\] Generated tokens: (\d+)")
-STAGE_NAMES = {
+OLLAMA_PART_LINE = re.compile(r"\[TIMING\] Ollama (load|prompt_eval|eval)_duration: ([\d.]+)s")
+STEP_NAMES = {
+    "Follow-up rewriting": "rewrite",
+    "Evidence selection": "select",
+    "English answer generation": "answer",
+    "Evidence verification": "verify",
+    "Independent relevance audit": "audit",
+    "Translation meaning check": "translation check",
+    "Answer translation": "translation",
     "ChromaDB retrieval": "retrieval",
     "Reranking": "rerank",
-    "Answer translation": "translation",
 }
 
 # Common Roman Urdu function words. Deliberately independent of the
@@ -272,63 +284,88 @@ def parse_pipeline_log(log: str) -> dict:
 
 
 def timing_breakdown(log: str) -> dict:
-    """Seconds per stage. LLM calls are keyed llm:<task>; time inside
-    'translation' also includes its own LLM calls (llm:translate...)."""
-    timing: Counter = Counter()
-    tokens: Counter = Counter()
-    task = None
+    """Seconds per step, plus the Ollama load / prompt / generate split
+    (summed over all calls) and the CrossEncoder inference time."""
+    seconds: Counter = Counter()
+    calls: Counter = Counter()
+    ollama: Counter = Counter()
+    pending = []  # LLM call seconds not yet tied to a step
     for line in log.splitlines():
-        match = LLM_CALL_LINE.search(line)
-        if match:
-            task = match.group(1)
-            continue
         match = LLM_TIMING_LINE.search(line)
-        if match and task:
-            timing[f"llm:{task}"] += float(match.group(1))
+        if match:
+            pending.append(float(match.group(1)))
             continue
-        match = GENERATED_TOKENS_LINE.search(line)
-        if match and task:
-            tokens[f"llm:{task}"] += int(match.group(1))
-            task = None
+        match = OLLAMA_PART_LINE.search(line)
+        if match:
+            ollama[match.group(1)] += float(match.group(2))
+            continue
+        match = CROSS_ENCODER_LINE.search(line)
+        if match:
+            ollama["cross_encoder"] += float(match.group(1))
+            ollama["cross_encoder_runs"] += 1
+            continue
+        match = STEP_END_LINE.search(line)
+        if match:
+            name = STEP_NAMES[match.group(1)]
+            seconds[name] += float(match.group(2))
+            calls[name] += len(pending)
+            pending = []
             continue
         match = STAGE_TIMING_LINE.search(line)
         if match:
-            timing[STAGE_NAMES[match.group(1)]] += float(match.group(2))
+            seconds[STEP_NAMES[match.group(1)]] += float(match.group(2))
+    if pending:
+        seconds["llm (no step)"] += sum(pending)
+        calls["llm (no step)"] += len(pending)
     return {
-        "seconds": {k: round(v, 2) for k, v in timing.items()},
-        "generated_tokens": dict(tokens),
+        "seconds": {k: round(v, 2) for k, v in seconds.items()},
+        "llm_calls": dict(calls),
+        "ollama": {k: round(v, 2) for k, v in ollama.items()},
     }
 
 
 def print_timing(result: dict) -> None:
     timing = result.get("metrics", {}).get("timing") or {}
     seconds = timing.get("seconds") or {}
-    tokens = timing.get("generated_tokens") or {}
+    calls = timing.get("llm_calls") or {}
+    ollama = timing.get("ollama") or {}
     parts = [
-        f"{name}={value:.1f}s" + (f"/{tokens[name]}tok" if name in tokens else "")
+        f"{name}={value:.1f}s" + (f"({calls[name]} call)" if calls.get(name) else "")
         for name, value in sorted(seconds.items(), key=lambda item: -item[1])
     ]
     print(f"    timing: {'  '.join(parts) or '-'}")
+    print(
+        f"    ollama: load={ollama.get('load', 0):.1f}s  prompt={ollama.get('prompt_eval', 0):.1f}s"
+        f"  generate={ollama.get('eval', 0):.1f}s  | cross-encoder {ollama.get('cross_encoder', 0):.1f}s"
+        f" in {ollama.get('cross_encoder_runs', 0):.0f} run(s)"
+    )
 
 
 def print_timing_summary(results: list[dict]) -> None:
     scored = [r for r in results if r["status"] != "ERROR" and r.get("answer_seconds")]
     if not scored:
         return
-    totals: Counter = Counter()
-    tokens: Counter = Counter()
+    seconds: Counter = Counter()
+    ollama: Counter = Counter()
     for r in scored:
         timing = r["metrics"].get("timing") or {}
-        totals.update(timing.get("seconds") or {})
-        tokens.update(timing.get("generated_tokens") or {})
+        seconds.update(timing.get("seconds") or {})
+        ollama.update(timing.get("ollama") or {})
     answer_total = sum(r["answer_seconds"] for r in scored)
     n = len(scored)
     print("\n" + "-" * 60)
-    print(f"TIME PER STAGE (average over {n} cases, answer {answer_total / n:.1f}s)")
+    print(f"TIME PER STEP (average over {n} cases, answer {answer_total / n:.1f}s)")
     print("-" * 60)
-    for name, value in totals.most_common():
-        token_note = f"  {tokens[name] / n:.0f} tokens" if name in tokens else ""
-        print(f"  {name:<28} {value / n:6.1f}s  {100 * value / answer_total:4.0f}%{token_note}")
+    for name, value in seconds.most_common():
+        print(f"  {name:<20} {value / n:6.1f}s  {100 * value / answer_total:4.0f}%")
+    print(
+        f"  Ollama split: load {ollama['load'] / n:.1f}s, prompt {ollama['prompt_eval'] / n:.1f}s,"
+        f" generate {ollama['eval'] / n:.1f}s per case"
+    )
+    print(
+        f"  Cross-encoder: {ollama['cross_encoder'] / n:.1f}s in"
+        f" {ollama['cross_encoder_runs'] / n:.1f} runs per case"
+    )
 
 
 def expected_language(case: dict) -> str | None:
