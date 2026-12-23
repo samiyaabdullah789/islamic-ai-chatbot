@@ -1147,14 +1147,21 @@ class ValidationMixin:
             text = str(claim.get("text", "")).strip()
             if not text:
                 continue
-            quote = str(claim.get("quote", ""))
-            # Numbered source list members are protected from semantic merging.
+            # Numbered source list members are protected from semantic
+            # merging. A claim that is itself the whole list (three or more
+            # commas) is not a member: the five pillars hadith is numbered,
+            # and its claim was kept next to the same list from a fatwa.
+            def protected(item):
+                return bool(
+                    re.match(r"^\s*\d{1,2}[.)]\s+", str(item.get("quote", "")))
+                    and str(item.get("text", "")).count(",") < 3
+                )
             duplicate_index = None
-            if not re.match(r"^\s*\d{1,2}[.)]\s+", quote):
+            if not protected(claim):
                 duplicate_index = next(
                     (
                         index for index, previous in enumerate(result)
-                        if not re.match(r"^\s*\d{1,2}[.)]\s+", str(previous.get("quote", "")))
+                        if not protected(previous)
                         and cls._semantic_duplicate(text, previous.get("text", ""))
                     ),
                     None,
