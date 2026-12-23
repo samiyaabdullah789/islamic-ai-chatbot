@@ -1,6 +1,7 @@
 import os
 import re
 import time
+from collections import OrderedDict
 from app.rag.retriever import rag_retriever
 from app.rag.reranker import rag_reranker
 from app.llm.client import ollama_client
@@ -107,6 +108,21 @@ class RAGPipeline(
         + [text for messages in LOCALIZED_REFUSALS.values() for text in messages.values()]
     )
 
+    # Answers to new questions (no conversation history), kept in memory
+    # so a question asked again gets the same reply at once instead of
+    # after 15-25 s. Cleared on restart, so a code or data change never
+    # serves an old answer for long.
+    ANSWER_CACHE_SIZE = 1000
+    ANSWER_CACHE_SECONDS = 24 * 60 * 60
+    _answer_cache: OrderedDict = OrderedDict()
+
+    @staticmethod
+    def _answer_cache_key(question, madhhab):
+        text = " ".join(str(question).casefold().split())
+        text = text.rstrip(" ?!.\u061F\u06D4")
+        # The eval scripts restrict retrieval to one source with this.
+        return (text, madhhab or "", os.getenv("RAG_TEST_SOURCE_ID") or "")
+
     async def generate(
         self,
         question: str,
@@ -115,6 +131,14 @@ class RAGPipeline(
         _retry_mode: bool = False,
         _previous_attempt: dict | None = None,
     ) -> str:
+        cache_key = None
+        if not _retry_mode and not conversation_history:
+            cache_key = self._answer_cache_key(question, madhhab)
+            cached = self._answer_cache.get(cache_key)
+            if cached and time.time() - cached[0] < self.ANSWER_CACHE_SECONDS:
+                self._answer_cache.move_to_end(cache_key)
+                print("[RAG CACHE] Same question answered before; reusing the answer", flush=True)
+                return cached[1]
         answer = await self._generate(
             question, conversation_history, madhhab, _retry_mode, _previous_attempt
         )
@@ -122,7 +146,13 @@ class RAGPipeline(
             return answer
         # A refusal goes out in the question's language, like an answer.
         language = self._detect_language(str(question).strip())
-        return self.LOCALIZED_REFUSALS.get(language, {}).get(answer, answer)
+        answer = self.LOCALIZED_REFUSALS.get(language, {}).get(answer, answer)
+        if cache_key is not None and answer:
+            self._answer_cache[cache_key] = (time.time(), answer)
+            self._answer_cache.move_to_end(cache_key)
+            while len(self._answer_cache) > self.ANSWER_CACHE_SIZE:
+                self._answer_cache.popitem(last=False)
+        return answer
 
     async def _generate(
         self,
