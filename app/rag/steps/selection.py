@@ -105,6 +105,30 @@ class SelectionMixin:
             return other
         return primary
 
+    # A run of at least four Arabic-script words, with the digits,
+    # brackets and punctuation between them.
+    ARABIC_WORD = r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+"
+    ARABIC_RUN = re.compile(
+        ARABIC_WORD
+        + r"(?:[\s\d()\[\].,:;!?\-\u00AB\u00BB\"'/\u060C\u061B\u061F\u06D4\u0660-\u0669]+"
+        + ARABIC_WORD + r"){3,}"
+    )
+    LATIN_LETTER = re.compile(r"[A-Za-z]")
+
+    @classmethod
+    def _selection_text(cls, text):
+        """Passage text for the selector only: quotations of four or more
+        Arabic words (book references of fatwas, up to half of an askimam
+        answer) replaced by a marker. The selector judges which passage
+        answers the question from the English ruling, and Arabic costs
+        about twice the tokens of English. A passage with little English
+        (an Urdu text) is kept whole. Answer generation and verification
+        still get the full text."""
+        text = str(text or "")
+        if len(cls.LATIN_LETTER.findall(text)) < 100:
+            return text
+        return cls.ARABIC_RUN.sub("[Arabic text omitted]", text)
+
     async def _select_relevant_passages(self, question, passages):
         """Compare evidence in different orders, adjudicating disagreements.
         This is a conservative experiment, not a guarantee of relevance.
@@ -122,7 +146,7 @@ class SelectionMixin:
                 blocks.append(
                     f"PASSAGE {passage['source_index']}\n"
                     f"Source question: {passage['source_question'] or '(none)'}\n"
-                    f"Source answer: {passage['source_answer'][:self.VERIFIER_PASSAGE_CHARS]}"
+                    f"Source answer: {self._selection_text(passage['source_answer'])[:self.VERIFIER_PASSAGE_CHARS]}"
                 )
             system = (
                 "You select evidence for an Islamic question-answering system. "
