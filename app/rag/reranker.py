@@ -743,6 +743,12 @@ class CrossEncoderReranker:
                     max_length=512,
                     device=settings.RERANKER_DEVICE,
                 )
+                # Half precision on the GPU: about twice as fast and half
+                # the memory. bge-reranker-v2-m3 is published for fp16 use;
+                # scores move only in the last decimals.
+                if str(self._model.device).startswith("cuda"):
+                    self._model.model.half()
+                    print("[RERANK] CrossEncoder running in fp16 on the GPU", flush=True)
 
                 print(
                     f"[TIMING] CrossEncoder model load: "
