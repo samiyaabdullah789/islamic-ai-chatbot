@@ -551,13 +551,13 @@ class RAGPipeline(
                 print(f"[RAG JSON] Recovery failed: {recovery_error}", flush=True)
                 raise Finished(self._refuse("generation JSON invalid", self.INVALID_MESSAGE))
         if not raw_claims:
-            await self._retry_or_refuse(
-                attempt,
-                "[RAG RETRY] No claims; trying alternate evidence",
-                "model reported insufficient evidence",
-                self.MISSING_MESSAGE,
-                attempt.passages,
-            )
+            # No retry here: in 40 saved eval runs a retry after "no claims"
+            # never produced an answer, only a second refusal 5-15 s later.
+            # The model already saw the selected passages and said none
+            # answers the question.
+            raise Finished(self._refuse(
+                "model reported insufficient evidence", self.MISSING_MESSAGE
+            ))
         attempt.raw_claims = raw_claims
 
     async def _check_claims(self, attempt):

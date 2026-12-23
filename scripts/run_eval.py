@@ -92,6 +92,29 @@ RETRY_LINE = re.compile(r"\[RAG RETRY\]")
 PROMPT_TOKENS_LINE = re.compile(r"\[OLLAMA\] Prompt tokens: (\d+)")
 LLM_CALL_LINE = re.compile(r"\[OLLAMA\] Task: (\w+)")
 TRUNCATION_LINE = re.compile(r"\[WARNING\] Prompt token count reached")
+# Timing breakdown. Each Ollama call is put under the pipeline step whose
+# "[TIMING] <step>: Ns" line comes next; Ollama's own load / prompt / generate
+# durations show whether a call was slow from model reloads or long prompts.
+STEP_END_LINE = re.compile(
+    r"\[TIMING\] (Follow-up rewriting|Evidence selection|English answer generation"
+    r"|Evidence verification|Independent relevance audit|Translation meaning check"
+    r"|Answer translation): ([\d.]+)s"
+)
+STAGE_TIMING_LINE = re.compile(r"\[TIMING\] (ChromaDB retrieval|Reranking): ([\d.]+)s")
+CROSS_ENCODER_LINE = re.compile(r"\[TIMING\] CrossEncoder inference: ([\d.]+)s")
+LLM_TIMING_LINE = re.compile(r"\[TIMING\] Ollama HTTP request: ([\d.]+)s")
+OLLAMA_PART_LINE = re.compile(r"\[TIMING\] Ollama (load|prompt_eval|eval)_duration: ([\d.]+)s")
+STEP_NAMES = {
+    "Follow-up rewriting": "rewrite",
+    "Evidence selection": "select",
+    "English answer generation": "answer",
+    "Evidence verification": "verify",
+    "Independent relevance audit": "audit",
+    "Translation meaning check": "translation check",
+    "Answer translation": "translation",
+    "ChromaDB retrieval": "retrieval",
+    "Reranking": "rerank",
+}
 
 # Common Roman Urdu function words. Deliberately independent of the
 # pipeline's own language detector, so the eval does not grade the
@@ -256,7 +279,93 @@ def parse_pipeline_log(log: str) -> dict:
         "llm_tasks": dict(Counter(LLM_CALL_LINE.findall(log))),
         "max_prompt_tokens": max(prompt_tokens) if prompt_tokens else None,
         "truncation_warnings": len(TRUNCATION_LINE.findall(log)),
+        "timing": timing_breakdown(log),
     }
+
+
+def timing_breakdown(log: str) -> dict:
+    """Seconds per step, plus the Ollama load / prompt / generate split
+    (summed over all calls) and the CrossEncoder inference time."""
+    seconds: Counter = Counter()
+    calls: Counter = Counter()
+    ollama: Counter = Counter()
+    pending = []  # LLM call seconds not yet tied to a step
+    for line in log.splitlines():
+        match = LLM_TIMING_LINE.search(line)
+        if match:
+            pending.append(float(match.group(1)))
+            continue
+        match = OLLAMA_PART_LINE.search(line)
+        if match:
+            ollama[match.group(1)] += float(match.group(2))
+            continue
+        match = CROSS_ENCODER_LINE.search(line)
+        if match:
+            ollama["cross_encoder"] += float(match.group(1))
+            ollama["cross_encoder_runs"] += 1
+            continue
+        match = STEP_END_LINE.search(line)
+        if match:
+            name = STEP_NAMES[match.group(1)]
+            seconds[name] += float(match.group(2))
+            calls[name] += len(pending)
+            pending = []
+            continue
+        match = STAGE_TIMING_LINE.search(line)
+        if match:
+            seconds[STEP_NAMES[match.group(1)]] += float(match.group(2))
+    if pending:
+        seconds["llm (no step)"] += sum(pending)
+        calls["llm (no step)"] += len(pending)
+    return {
+        "seconds": {k: round(v, 2) for k, v in seconds.items()},
+        "llm_calls": dict(calls),
+        "ollama": {k: round(v, 2) for k, v in ollama.items()},
+    }
+
+
+def print_timing(result: dict) -> None:
+    timing = result.get("metrics", {}).get("timing") or {}
+    seconds = timing.get("seconds") or {}
+    calls = timing.get("llm_calls") or {}
+    ollama = timing.get("ollama") or {}
+    parts = [
+        f"{name}={value:.1f}s" + (f"({calls[name]} call)" if calls.get(name) else "")
+        for name, value in sorted(seconds.items(), key=lambda item: -item[1])
+    ]
+    print(f"    timing: {'  '.join(parts) or '-'}")
+    print(
+        f"    ollama: load={ollama.get('load', 0):.1f}s  prompt={ollama.get('prompt_eval', 0):.1f}s"
+        f"  generate={ollama.get('eval', 0):.1f}s  | cross-encoder {ollama.get('cross_encoder', 0):.1f}s"
+        f" in {ollama.get('cross_encoder_runs', 0):.0f} run(s)"
+    )
+
+
+def print_timing_summary(results: list[dict]) -> None:
+    scored = [r for r in results if r["status"] != "ERROR" and r.get("answer_seconds")]
+    if not scored:
+        return
+    seconds: Counter = Counter()
+    ollama: Counter = Counter()
+    for r in scored:
+        timing = r["metrics"].get("timing") or {}
+        seconds.update(timing.get("seconds") or {})
+        ollama.update(timing.get("ollama") or {})
+    answer_total = sum(r["answer_seconds"] for r in scored)
+    n = len(scored)
+    print("\n" + "-" * 60)
+    print(f"TIME PER STEP (average over {n} cases, answer {answer_total / n:.1f}s)")
+    print("-" * 60)
+    for name, value in seconds.most_common():
+        print(f"  {name:<20} {value / n:6.1f}s  {100 * value / answer_total:4.0f}%")
+    print(
+        f"  Ollama split: load {ollama['load'] / n:.1f}s, prompt {ollama['prompt_eval'] / n:.1f}s,"
+        f" generate {ollama['eval'] / n:.1f}s per case"
+    )
+    print(
+        f"  Cross-encoder: {ollama['cross_encoder'] / n:.1f}s in"
+        f" {ollama['cross_encoder_runs'] / n:.1f} runs per case"
+    )
 
 
 def expected_language(case: dict) -> str | None:
@@ -682,6 +791,10 @@ async def main() -> None:
     )
     parser.add_argument("--verbose", action="store_true", help="Show pipeline debug output")
     parser.add_argument(
+        "--timing", action="store_true",
+        help="Show seconds per stage and per LLM call for each case, and an average at the end",
+    )
+    parser.add_argument(
         "--trace", action="store_true",
         help="After each case, show its key pipeline lines (selection, dropped claims, final answer)",
     )
@@ -734,6 +847,8 @@ async def main() -> None:
     for case in cases:
         result = await run_case(case, args.verbose, ref_type, full_trace=args.trace_full)
         print_result(result)
+        if args.timing:
+            print_timing(result)
         if args.trace or args.trace_full:
             for line in result.get("trace", []):
                 print(f"    | {line[:300]}")
@@ -741,6 +856,8 @@ async def main() -> None:
         results.append(result)
 
     print_summary(results, ref_type)
+    if args.timing:
+        print_timing_summary(results)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     result_file = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{eval_file.stem}.json"

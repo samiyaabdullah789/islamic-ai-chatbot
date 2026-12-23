@@ -599,15 +599,14 @@ class ValidationMixin:
                 "otherwise false.\n\n"
                 if multi_record else ""
             )
-            + "Keep each reason under 15 words.\n"
-            "Return JSON only, in this exact shape:\n"
+            + "Return JSON only, in this exact shape:\n"
             + (
                 '{"claims":[{"id":1,"verdict":"supported",'
-                '"reason":"...","relevant":true}],"answers_question":true,'
+                '"relevant":true}],"answers_question":true,'
                 '"sources_disagree":false}\n'
                 if multi_record else
                 '{"claims":[{"id":1,"verdict":"supported",'
-                '"reason":"...","relevant":true}],"answers_question":true}\n'
+                '"relevant":true}],"answers_question":true}\n'
             )
             + "Valid verdicts: supported, unsupported, contradicted."
         )
@@ -701,8 +700,7 @@ class ValidationMixin:
                 return None
             verdicts[raw_id] = (verdict, relevant)
             print(
-                f"[RAG VERIFY] Claim {raw_id}: {verdict} | relevant={relevant} | "
-                f"{str(entry.get('reason', ''))[:200]}",
+                f"[RAG VERIFY] Claim {raw_id}: {verdict} | relevant={relevant}",
                 flush=True,
             )
         # Ignore verdicts for nonexistent claim IDs and fail closed
