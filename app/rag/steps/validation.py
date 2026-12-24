@@ -1058,7 +1058,11 @@ class ValidationMixin:
             return False
         # Negation or differing explicit numeric facts must never be collapsed.
         negations = {"not", "never", "no", "without", "unless"}
-        if (set(aw) & negations) != (set(bw) & negations):
+        # "no God but Allah" and "none has the right ... but Allah" carry
+        # the same negation.
+        def negation_words(words):
+            return {"no" if w == "none" else w for w in words} & negations
+        if negation_words(aw) != negation_words(bw):
             return False
         quantities = set(re.findall(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", a))
         other_quantities = set(re.findall(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", b))
@@ -1121,19 +1125,52 @@ class ValidationMixin:
     @classmethod
     def _same_list(cls, left, right, aw, bw):
         """Two claims that each list several items (three or more commas)
-        and share nearly every content word, after stems and synonyms: the
-        same list in two translations. Only lists: in two ordinary
-        sentences one differing word can be the whole teaching ("whoever
-        fasts in Ramadan" / "whoever prays the nights of Ramadan").
-        Negation and numbers were already compared by the caller."""
+        whose items match one to one: every item of the shorter list shares
+        a content word (after stems and synonyms) with an item of the other.
+        The same list in two translations ("establishing prayer, giving
+        Zakat, performing Hajj" / "offering prayers dutifully, paying Zakat,
+        performing Hajj"). Only lists: in two ordinary sentences one
+        differing word can be the whole teaching ("whoever fasts in
+        Ramadan" / "whoever prays the nights of Ramadan"). Negation and
+        numbers were already compared by the caller."""
         if str(left).count(",") < 3 or str(right).count(",") < 3:
             return False
-        a_terms = {cls._content_stem(w) for w in aw if w not in cls.CONTENT_STOP}
-        b_terms = {cls._content_stem(w) for w in bw if w not in cls.CONTENT_STOP}
-        shorter, longer = sorted((a_terms, b_terms), key=len)
-        if len(shorter) < 10:
+
+        def items(text):
+            parts = re.split(r",|;|\band\b", cls._claim_semantic_key_raw(text))
+            result = []
+            for part in parts:
+                terms = {
+                    cls._content_stem(w) for w in part.split()
+                    if w not in cls.CONTENT_STOP and len(w) > 2
+                }
+                if terms:
+                    result.append(terms)
+            return result
+
+        a_items, b_items = items(left), items(right)
+        if min(len(a_items), len(b_items)) < 4 or abs(len(a_items) - len(b_items)) > 1:
             return False
-        return len(shorter & longer) / len(shorter) >= 0.85
+        # A word shared by several items of a list ("washing the face,
+        # washing the hands") cannot pair items up; only words that occur in
+        # one item of each list can.
+        def distinctive(item_list):
+            counts = {}
+            for item in item_list:
+                for term in item:
+                    counts[term] = counts.get(term, 0) + 1
+            return [{t for t in item if counts[t] == 1} for item in item_list]
+        shorter, longer = sorted((distinctive(a_items), distinctive(b_items)), key=len)
+        matched = sum(1 for item in shorter if any(item & other for other in longer))
+        return matched == len(shorter)
+
+    @classmethod
+    def _claim_semantic_key_raw(cls, text):
+        """The semantic key with commas, semicolons and "and" kept, so a
+        list can still be split into its items."""
+        text = cls._clean_pdf_display_text(str(text)).casefold()
+        text = re.sub(r"[^\w\s,;']", " ", text)
+        return " ".join(text.split())
 
     @classmethod
     def _deduplicate_claims(cls, claims):

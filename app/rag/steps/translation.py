@@ -257,7 +257,10 @@ class TranslationMixin:
     )
     # Terms a translation must not add when the English does not say them.
     LEGAL_TERM_INTRODUCTION = (
-        (r"\b(?:fard|farz|obligatory|compulsory|mandatory)\b|\b(?:personal|communal) obligations?\b",
+        # Seen (five pillars in Urdu): "offering prayers dutifully" ->
+        # "فرض سے ... نماز"; a duty is a farz, so that is not an added ruling.
+        (r"\b(?:fard|farz|obligatory|compulsory|mandatory|duty|duties|dutiful|dutifully)\b"
+         r"|\b(?:personal|communal) obligations?\b",
          r"\bfar[dz]\b", r"فرض"),
         (r"\bharam\b|\bforbidden\b|\bprohibited\b|\bunlawful\b", r"\bh(?:a|aa)ram\b", r"حرام"),
         # Seen: "five obligatory prayers" -> "پانچ دعائیں واجب" (fard became wajib).
