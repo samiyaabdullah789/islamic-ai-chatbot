@@ -1087,7 +1087,53 @@ class ValidationMixin:
         if not a_terms or not b_terms:
             return False
         overlap = len(a_terms & b_terms) / max(len(a_terms | b_terms), 1)
-        return overlap >= 0.87 and abs(len(aw) - len(bw)) <= 9
+        if overlap >= 0.87 and abs(len(aw) - len(bw)) <= 9:
+            return True
+        return cls._same_list(left, right, aw, bw)
+
+    # Same idea in another translation's words. Seen ("What are the five
+    # pillars of Islam?"): "testifying ... His Messenger, establishing
+    # prayer, giving Zakat, performing Hajj" and "bearing testimony ... the
+    # Apostle of Allah, establishment of Prayers, Giving alms, Pilgrimage"
+    # were both shown.
+    CONTENT_SYNONYMS = {
+        "testimony": "testify", "apostle": "messenger", "alms": "zakat",
+        "pilgrimage": "hajj", "prayer": "pray", "fasting": "fast",
+    }
+    CONTENT_STOP = {
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "and", "or",
+        "to", "of", "in", "on", "upon", "for", "by", "with", "at", "from", "as",
+        "that", "this", "these", "those", "it", "its", "he", "his", "him",
+        "she", "her", "they", "their", "them", "there", "will", "shall",
+        "has", "have", "had", "but", "who", "whoever", "which", "what",
+        "one's", "also", "very", "do", "does", "did", "should", "must", "may",
+    }
+
+    @classmethod
+    def _content_stem(cls, word):
+        word = cls.CONTENT_SYNONYMS.get(word, word)
+        for suffix in ("ments", "ment", "ings", "ing", "ies", "es", "ed", "s"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+                word = word[: -len(suffix)]
+                break
+        return cls.CONTENT_SYNONYMS.get(word, word)
+
+    @classmethod
+    def _same_list(cls, left, right, aw, bw):
+        """Two claims that each list several items (three or more commas)
+        and share nearly every content word, after stems and synonyms: the
+        same list in two translations. Only lists: in two ordinary
+        sentences one differing word can be the whole teaching ("whoever
+        fasts in Ramadan" / "whoever prays the nights of Ramadan").
+        Negation and numbers were already compared by the caller."""
+        if str(left).count(",") < 3 or str(right).count(",") < 3:
+            return False
+        a_terms = {cls._content_stem(w) for w in aw if w not in cls.CONTENT_STOP}
+        b_terms = {cls._content_stem(w) for w in bw if w not in cls.CONTENT_STOP}
+        shorter, longer = sorted((a_terms, b_terms), key=len)
+        if len(shorter) < 10:
+            return False
+        return len(shorter & longer) / len(shorter) >= 0.85
 
     @classmethod
     def _deduplicate_claims(cls, claims):
@@ -1101,14 +1147,21 @@ class ValidationMixin:
             text = str(claim.get("text", "")).strip()
             if not text:
                 continue
-            quote = str(claim.get("quote", ""))
-            # Numbered source list members are protected from semantic merging.
+            # Numbered source list members are protected from semantic
+            # merging. A claim that is itself the whole list (three or more
+            # commas) is not a member: the five pillars hadith is numbered,
+            # and its claim was kept next to the same list from a fatwa.
+            def protected(item):
+                return bool(
+                    re.match(r"^\s*\d{1,2}[.)]\s+", str(item.get("quote", "")))
+                    and str(item.get("text", "")).count(",") < 3
+                )
             duplicate_index = None
-            if not re.match(r"^\s*\d{1,2}[.)]\s+", quote):
+            if not protected(claim):
                 duplicate_index = next(
                     (
                         index for index, previous in enumerate(result)
-                        if not re.match(r"^\s*\d{1,2}[.)]\s+", str(previous.get("quote", "")))
+                        if not protected(previous)
                         and cls._semantic_duplicate(text, previous.get("text", ""))
                     ),
                     None,
